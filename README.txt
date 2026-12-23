@@ -1,0 +1,265 @@
+ACE APPLICATION GENERATOR 1.5 - QUICK GUIDE
+=======================================
+
+What it does
+------------
+Builds an App Connect Enterprise application for a new service from:
+  - a template (a copy of one of your working applications), and
+  - four sample messages, from which it drafts the field mapping.
+It runs only on your PC. It makes no internet or AI calls.
+
+
+1. Install
+----------
+Needs Java 11 or later. No other libraries.
+
+  a. Make a folder, for example D:\ace-generator
+  b. Save AceGenerator.java in it (it is one text file; the web page is inside it)
+  c. Open a command prompt in that folder and run:
+
+       java AceGenerator.java
+
+     If your Java does not allow that, compile it once instead:
+       javac -d classes AceGenerator.java
+       java -cp classes AceGenerator
+
+  d. Open http://localhost:8080 in your browser.
+     Stop it with Ctrl+C in the command prompt.
+
+The first run creates ace-generator.properties in the same folder. When a
+new version adds settings, they are appended to the file automatically.
+Open it once and check the names: common procedures (audit, header
+validation, error details), constants, the URL table, the S1 root element,
+node labels and the port. Restart after changing it.
+
+
+2. Make your templates (once per flow pattern)
+----------------------------------------------
+Open the "Templates" tab and enter:
+  - Application folder: a working application, e.g. D:\Workspace\Repo\XX_FetchSomething_REST
+  - Service name used in that application, e.g. FetchSomething
+  - Template name, e.g. SOAP, HTTP or S1
+
+The tool copies the application into templates\<name> and replaces:
+  - the application folder name  -> ${APP_NAME}
+  - the service name             -> ${SERVICE}
+  - the service name in capitals -> ${SERVICE_UPPER}  (queue names)
+It skips .git, bin, .bar and .class files.
+
+Then open the template files once and check the replacements look right.
+You can edit any template file by hand, for example to set TLS 1.2 on the
+SOAP node or to change the LoadExp code. Whatever is in the template is
+what every new service gets.
+
+Node labels the tool looks for (change them in the properties file if
+yours differ):
+  HTTP/SOAP: ReqTransformation, ResTransformation
+  S1:        Transform2IsoMsg, Transform2ClientMsg, GenerateBusinessErrorResponse
+The ESQL module of these nodes is replaced with generated code. All other
+nodes (LoadExp, SetCorrelationId, S1Timeout, CheckStatus, subflows) are
+copied as they are, with only the service name changed.
+
+
+3. Generate a service
+---------------------
+Tab 1, Service: service name, backend type, provider ID, template, output
+  folder. Tick any node to remove, e.g. Masking when there is no card data.
+  The node is removed and its input and output are reconnected.
+  The application name is the service name + "_REST" (app.suffix).
+
+Tab 2, Samples: paste the four messages, then "Build draft mapping".
+  Use dummy values only. Give each field a different value, fill in
+  optional fields and put at least 2 items in each repeating list.
+
+Tab 3, Mapping: check each row. Status:
+  Matched    found by value
+  Ambiguous  same value in several fields: pick the right source
+  Check      matched by field name only
+  Unmatched  no source found: set as Constant, Function, Expression...
+  Standard   fixed rule (MsgType, Field_059)
+  Manual     you code it by hand (Field_127_022)
+  Edited     changed by you
+  For HTTP/SOAP, also check the response status path and success value.
+
+Rules:
+  Direct      copy the source (request: left out if missing; response: '' if missing)
+  Constant    Detail = the value
+  Empty       always ''
+  Function    Detail = function name; gives '' if the source is empty
+  Expression  Detail = any ESQL expression, e.g. envVar.EsbRefNumber
+  If          Detail = condition ;; then value ;; else value
+  Lookup      Detail = lookup table name (Lookup tables card on the Mapping tab;
+              From * = default; without a default the value passes through)
+  Custom      written as a TODO comment inside a CUSTOM block
+  Skip        not generated
+  Field59     S1 field 59 from the message ID
+Backend type and Format (client fields are always text):
+  Backend type  type of the field on the backend side: Text, Integer, Decimal,
+                Boolean or Date. Filled in automatically from a JSON backend
+                sample; XML fields start as Text.
+                Request:  client text is converted to that type before sending
+                          ('' becomes NULL, so the field is left out)
+                Response: the backend value is converted to text
+  Format        Date: from > to
+                  request  e.g. yyyy-MM-dd > yyyyMMdd
+                  response e.g. yyyyMMdd > yyyy-MM-dd
+                Decimal in the response: optional output format, e.g. #0.00
+  Type conversion is applied to Direct and Constant rows. For Function,
+  Expression and If, write any CAST yourself in the Detail.
+
+Put [] after repeating elements on both sides, e.g.
+  target CustDtls[].CustomerID   source Detail.Rec[].CUSTNO
+Each repeating element becomes a WHILE loop with reference variables.
+Any target parent used 3 or more times gets a reference variable.
+
+Mand. (request table): tick a field to generate the standard mandatory check
+  (mandatory.code / mandatory.reason in the settings file).
+
+Sample 5 (optional): a backend error response. "Check with error sample" on
+  the Mapping tab tells you whether it reaches the error branch and which
+  reply code is passed on. For S1 it checks the response code field.
+
+Export mapping (HTML or CSV) on the Mapping tab: a mapping document for
+  review, sign-off or testers.
+
+Tab 4, Generate: "Preview ESQL" shows the code without writing files.
+  "Generate application" writes everything for the service into ONE folder:
+
+    <output folder>\<Service>\
+      <Service>_REST\        the ACE application only: import this folder
+      tests\                 samples, one-line request, HOW-TO-TEST.txt
+      mapping.json           the mapping used (open it again via Saved mappings
+                             after copying it into the mappings folder, or use Save)
+      mapping.csv
+      custom-not-placed.txt  only when a kept CUSTOM block has no place
+      bar\<Service>_REST.bar from Build check
+
+  Nothing is written outside this folder. Regenerating with Overwrite
+  replaces the whole service folder (after keeping your CUSTOM blocks).
+
+  Build check (BAR) runs build.command from the settings file, for example
+  ibmint package. {SERVICE_DIR} is the service folder. Start the generator
+  from the ACE command console so the command is found, and add
+  --input-path / --project for your libraries.
+
+Keeping your own code: write hand-made code only between
+    -- CUSTOM BEGIN <name>
+    -- CUSTOM END <name>
+  Every Custom row has one, and each generated module has "after_mapping".
+  When you regenerate with Overwrite, changed CUSTOM blocks are copied into
+  the new code. A block that no longer has a place is saved in
+  <App>-custom-not-placed.txt. Changes made anywhere else are replaced.
+
+Tab 5, Test.
+
+  ESQL test (runs the ESQL itself, on this PC; nothing is deployed or sent)
+     Choose which ESQL to run:
+       - generated from the current mapping, or
+       - the .esql files in the service folder, including your CUSTOM code.
+     "Run ESQL test" runs the request module on sample 1 and compares the
+     backend request with sample 2, then runs the response module on
+     sample 3 (with the Environment left by the request module) and
+     compares the client response with sample 4. Sample 5 is run too.
+     You see: errors with the module line, exceptions (for example a
+     mandatory field or a failed CAST), log points reached, the backend URL.
+     Test cases can also be run with the ESQL ("Run all cases with the ESQL").
+
+     Not available outside ACE, so replaced:
+       - LoadEnvironmentREST / SetAuditInfo: stand-in sets EsbRefNumber, MQMD
+       - createAuditMessageREST: only records the log point
+       - setErrorCodeDtlsREST: stand-in fills ErrorInfo (no error table)
+       - database URL lookup: returns the test value 'url'
+       - other library procedures: skipped (listed in Notes)
+       - library functions and constants: give them test values (name =
+         value), otherwise they show as [not checked]
+     The runner supports the statements the generator writes and the usual
+     ESQL used around them. Anything it does not support is reported with
+     its line, so you know it was not tested.
+
+  The other ways to test:
+
+  A. Dry run (before deployment, no ACE or MQ needed)
+     1. Run dry run: your mapping is applied to sample 1 to build the
+        backend request, which is compared with sample 2. The final
+        client response is built from sample 3 and compared with sample 4.
+        Sample 5 shows which branch an error takes, with the error response.
+     2. Optional: send the request to the real backend. Enter the backend
+        URL (and SOAPAction for SOAP), then "Send request to backend".
+        The request box can be edited first: replace any [not checked]
+        values, e.g. a date your library function would produce.
+        The final client response is then built from the real reply.
+        If the backend can't be reached from this PC, use sample 3.
+        S1 backends are reached over MQ, so they always use sample 3.
+     Not run in the dry run, shown as [not checked]: your library functions,
+     Expression and If rows, Custom code, the URL lookup, logging, the
+     error table lookup. Mandatory fields missing in sample 1 are listed.
+     Header fields that sample 4 does not show are not reported.
+
+  Test cases: add one case per backend response (success, empty list,
+     error, bad data...), each with an optional expected client response
+     and optional client request. "Run all cases" runs them all; nothing is
+     created or sent. Cases are saved with the mapping.
+
+  B. Compare a real reply (after deployment): paste the reply from the
+     output queue; it is compared with sample 4, ignoring test.ignore
+     fields (RespRefNo, RespTimestamp by default).
+
+  The dry run checks the mapping, not the generated ESQL running in ACE.
+  Do at least one real test on the server before release.
+  A backend with a certificate this Java does not trust gives a TLS error:
+  its CA certificate must be added to the Java truststore (ask your admin).
+
+Review tab: checks .esql files in a folder, or pasted text, for:
+  paths written more than twice without a reference, index access inside
+  loops, hard-coded queues and URLs, missing log points (by module name,
+  review.reqModules / review.resModules), lowercase sss in timestamps,
+  passwords in code, TODOs left. Export as CSV.
+
+Templates and import tab, "Import an existing service": paste an existing
+  request and response mapping ESQL to turn it into mapping rows. Repeating
+  elements, enquiry criteria, functions and mandatory checks are recognised.
+  Check rows marked "Inside an IF" or "Inside a loop".
+
+Then import the folder into the Toolkit (File > Import > Existing Projects
+into Workspace), check the Problems view, build the BAR and test.
+
+
+4. What is not generated
+------------------------
+Check these by hand. They appear as TODO comments or warnings:
+  - S1 structure data (Field_127_022) and other Custom rows
+  - masking code (add later; the Masking node comes from the template)
+  - a whole application without a template (planned)
+  - lists of simple values (e.g. ["A","B"]) and XML attributes
+  - mandatory field checks (only if you add them as Custom or If)
+  - HTTP headers other than Content-Type: application/json
+  - namespace prefixes: they must already be declared in your common
+    library; the generated file lists the ones it uses at the top
+The shared URL variable keeps the first URL found for the flow. If one
+service can call two providers, change that part by hand.
+
+
+5. Changes compared with the current code
+-----------------------------------------
+  - RespTimestamp uses .SSS (milliseconds), field name RespTimestamp
+  - S1: ESB000800 pass-through is checked before other errors, on ErrorCode
+  - S1: ErrorDetails is created after APIResponse
+  - S1: Field_039 is read as text; all zeros = success; anything else,
+    including a missing value, = business error
+  - S1 error response is built in the JSON format, without namespaces or
+    the old ConsumerContext/ServiceContext/ProviderContext headers
+  - OriginalProviderID is not used
+
+
+6. Command line (optional)
+--------------------------
+  java AceGenerator.java preview  mappings\MyService.json
+  java AceGenerator.java generate mappings\MyService.json
+Both print the result as JSON.
+
+
+7. Safety
+---------
+  - The page only accepts connections from this PC (127.0.0.1).
+  - Templates, samples and mappings stay in this folder.
+  - Do not keep real customer or card data in sample messages.
