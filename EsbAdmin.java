@@ -2,6 +2,7 @@ import com.jcraft.jsch.ChannelExec;
 import com.jcraft.jsch.ChannelSftp;
 import com.jcraft.jsch.JSch;
 import com.jcraft.jsch.Session;
+import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
 import java.io.ByteArrayInputStream;
@@ -55,6 +56,10 @@ public class EsbAdmin {
             "# ESB Admin (Linux / MQ / ACE over SSH) - added automatically.",
             "# Fill in the hosts below, then restart run.bat.",
             "# =====================================================================",
+            "",
+            "# ---- Admin page (esb-admin.html). Own port = separate address for ESB Admin.",
+            "# Leave empty to serve it from the support page's port at /esb-admin.html",
+            "admin.server.port=",
             "",
             "# ---- Hosts: one block per Linux server. env groups them in the first dropdown.",
             "admin.host.sit1.env=SIT",
@@ -141,7 +146,7 @@ public class EsbAdmin {
             "");
 
     // ------------------------------------------------------------------ setup
-    static void register(HttpServer server, Properties config, Path configFile) throws IOException {
+    static void register(HttpServer mainServer, Properties config, Path configFile) throws IOException {
         boolean hasAdmin = config.stringPropertyNames().stream().anyMatch(k -> k.startsWith("admin."));
         if (!hasAdmin) {
             Files.write(configFile, ADMIN_TEMPLATE.getBytes(StandardCharsets.UTF_8), StandardOpenOption.APPEND);
@@ -176,7 +181,30 @@ public class EsbAdmin {
             LOGS.put(key, new String[]{c("admin.log." + key + ".label", key), c("admin.log." + key + ".path", "")});
         }
 
+        // ---- where the admin page lives: its own port (admin.server.port), or the support page's port at /esb-admin.html
+        int mainPort = mainServer.getAddress().getPort();
+        int adminPort = intCfg("admin.server.port", 0);
+        Path baseDir = configFile.toAbsolutePath().getParent().getParent();
+        Path adminHtml = baseDir.resolve(c("admin.server.html-file", "esb-admin.html"));
+        boolean ownPort = adminPort > 0 && adminPort != mainPort;
+        HttpServer server;
+        if (ownPort) {
+            String host = c("admin.server.host", c("server.host", "127.0.0.1"));
+            server = HttpServer.create(new java.net.InetSocketAddress(host, adminPort), 0);
+            server.setExecutor(java.util.concurrent.Executors.newFixedThreadPool(intCfg("server.threads", 8)));
+            server.createContext("/", ex -> serveAdminPage(ex, adminHtml));
+        } else {
+            server = mainServer;
+            server.createContext("/esb-admin.html", ex -> serveAdminPage(ex, adminHtml));
+        }
+
         ctx(server, "/api/admin/hosts", "GET", b -> hosts());
+        ctx(server, "/api/admin/status", "GET", b -> {
+            Map<String, Object> st = new LinkedHashMap<>();
+            st.put("ssh", sshStatus());
+            st.put("sshIdleMinutes", sshIdleMinutes);
+            return st;
+        });
         ctx(server, "/api/admin/features", "GET", b -> {
             Map<String, Object> f = new LinkedHashMap<>();
             f.put("deploy", deployEnabled());
@@ -223,7 +251,24 @@ public class EsbAdmin {
                 }
             }, 1, 1, java.util.concurrent.TimeUnit.MINUTES);
         }
-        System.out.println("ESB Admin: " + HOSTS.size() + " host(s), " + LOGS.size() + " log source(s)");
+        if (ownPort) server.start();
+        String shown = c("admin.server.host", c("server.host", "127.0.0.1"));
+        if ("0.0.0.0".equals(shown)) shown = "localhost";
+        System.out.println("ESB Admin running: http://" + (ownPort ? shown + ":" + adminPort + "/" : shown + ":" + mainPort + "/esb-admin.html")
+                + "  (" + HOSTS.size() + " host(s), " + LOGS.size() + " log source(s))");
+    }
+
+    private static void serveAdminPage(HttpExchange ex, Path file) throws IOException {
+        String path = ex.getRequestURI().getPath();
+        if (!path.equals("/") && !path.equals("/" + file.getFileName())) {
+            EsbSupportServer.send(ex, 404, "text/plain", "Not found".getBytes(StandardCharsets.UTF_8));
+            return;
+        }
+        if (!Files.exists(file)) {
+            EsbSupportServer.send(ex, 500, "text/plain", ("Missing " + file.getFileName()).getBytes(StandardCharsets.UTF_8));
+            return;
+        }
+        EsbSupportServer.send(ex, 200, "text/html; charset=UTF-8", Files.readAllBytes(file));
     }
 
     interface Handler {

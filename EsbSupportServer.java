@@ -621,7 +621,7 @@ public class EsbSupportServer {
         send(ex, 200, "text/html; charset=UTF-8", Files.readAllBytes(htmlFile));
     }
 
-    private static void send(HttpExchange ex, int status, String type, byte[] data) throws IOException {
+    static void send(HttpExchange ex, int status, String type, byte[] data) throws IOException {
         ex.getResponseHeaders().set("Content-Type", type);
         ex.getResponseHeaders().set("Cache-Control", "no-store");
         ex.sendResponseHeaders(status, data.length);
