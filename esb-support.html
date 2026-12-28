@@ -1,0 +1,1394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ESB Support</title>
+<style>
+  :root{
+    --bg:#f3f5f8; --card:#fff; --ink:#1d2433; --muted:#667085; --line:#e3e7ee;
+    --brand:#1f5fa8; --brand-2:#174a84; --ok:#1d8a4e; --ok-bg:#e7f6ee; --bad:#c2352b; --bad-bg:#fdecea;
+    --warn:#a45f00; --console:#16202c; --mono:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI",system-ui,-apple-system,sans-serif}
+  header{background:#0f2b4c;color:#fff;padding:12px 24px;display:flex;align-items:center;gap:16px}
+  header h1{font-size:18px;margin:0;font-weight:600;letter-spacing:.2px}
+  header .sp{flex:1}
+  .pill{font-size:12px;padding:3px 10px;border-radius:99px;background:rgba(255,255,255,.12)}
+  .pill.demo{background:#f0b429;color:#2b1d00}
+  .hdrbtn{border:1px solid rgba(255,255,255,.35);background:transparent;color:#fff;border-radius:6px;padding:4px 12px;font:600 12px "Segoe UI",sans-serif;cursor:pointer}
+  .hdrbtn:hover{background:rgba(255,255,255,.12)}.hdrbtn:disabled{opacity:.4;cursor:default}
+  .tabs{display:flex;gap:4px;padding:0 24px;background:#0f2b4c}
+  .tab{border:0;background:transparent;color:#c9d6e6;padding:10px 18px;font:inherit;cursor:pointer;border-radius:8px 8px 0 0}
+  .tab.active{background:var(--bg);color:var(--ink);font-weight:600}
+  main{padding:20px 24px;max-width:1800px;margin:0 auto}
+  .panel{display:none}.panel.active{display:block}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+  .card h2{font-size:14px;margin:0 0 12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.5px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+  label{display:block;font-size:12px;font-weight:600;color:var(--muted);margin-bottom:4px}
+  select,input[type=text],input[type=number],textarea{width:100%;padding:8px 10px;border:1px solid #cfd6e0;border-radius:6px;font:inherit;background:#fff;color:inherit}
+  textarea{font-family:var(--mono);font-size:13px;resize:vertical}
+  select:focus,input:focus,textarea:focus{outline:2px solid #9cc0ec;border-color:var(--brand)}
+  .btn{border:0;border-radius:6px;padding:8px 16px;font:inherit;font-weight:600;cursor:pointer;background:var(--brand);color:#fff}
+  .btn:hover{background:var(--brand-2)} .btn:disabled{opacity:.55;cursor:wait}
+  .btn.ghost{background:#eef2f7;color:var(--ink)} .btn.ghost:hover{background:#e1e7ef}
+  .btn.green{background:var(--ok)} .btn.sm{padding:4px 10px;font-size:12px}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .hint{font-size:12px;color:var(--muted)}
+  /* multi-value chip input */
+  .chips{display:flex;flex-wrap:wrap;gap:4px;align-items:center;min-height:38px;padding:4px 6px;border:1px solid #cfd6e0;border-radius:6px;background:#fff;cursor:text}
+  .chips:focus-within{outline:2px solid #9cc0ec;border-color:var(--brand)}
+  .chip{display:inline-flex;align-items:center;gap:4px;background:#e8f0fb;color:#173f6e;border-radius:4px;padding:2px 6px;font-size:12px;font-family:var(--mono);max-width:100%}
+  .chip b{cursor:pointer;font-weight:700;color:#5b7698}
+  .chips input{border:0;outline:0;flex:1;min-width:90px;padding:4px;font:inherit}
+  /* stats */
+  .stats{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+  .stat{background:#f7f9fc;border:1px solid var(--line);border-radius:8px;padding:8px 14px;min-width:120px}
+  .stat .v{font-size:20px;font-weight:700}.stat .k{font-size:11px;color:var(--muted);text-transform:uppercase}
+  .stat.ok .v{color:var(--ok)}.stat.bad .v{color:var(--bad)}
+  /* tables */
+  .tbl-wrap{overflow:auto;max-height:65vh;border:1px solid var(--line);border-radius:8px}
+  table{border-collapse:collapse;width:100%;font-size:13px}
+  th{position:sticky;top:0;background:#f0f3f8;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap;font-weight:600;z-index:1}
+  td{padding:7px 10px;border-bottom:1px solid #eef1f5;vertical-align:top;max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  tr:hover td{background:#fafcff}
+  td.mono{font-family:var(--mono);font-size:12px}
+  tr.detail td{white-space:normal;background:#fbfcfe;max-width:none}
+  pre{margin:0;font-family:var(--mono);font-size:12px;white-space:pre-wrap;word-break:break-all;max-height:420px;overflow:auto;background:#0f1722;color:#d7e3f2;padding:12px;border-radius:6px}
+  .tag{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700}
+  .tag.ok{background:var(--ok-bg);color:var(--ok)}.tag.bad{background:var(--bad-bg);color:var(--bad)}
+  .err{color:var(--bad);font-weight:600}
+  /* message viewer (SoapUI-style) */
+  .viewer{border:1px solid #1f2a3a;border-radius:8px;overflow:hidden;margin-bottom:6px}
+  .viewer.err{border-color:#7a2a26}
+  .vbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;background:#1a2433;padding:6px 8px}
+  .viewer.err .vbar{background:#3a1416}
+  .vbar button{border:0;border-radius:5px;padding:4px 10px;font:600 12px "Segoe UI",sans-serif;cursor:pointer;background:#2c3a4f;color:#d7e3f2}
+  .vbar button:hover{background:#3a4b66}.vbar button.on{background:#1f5fa8;color:#fff}
+  .vbar button:disabled{opacity:.4;cursor:default}
+  .vbar label{display:flex;gap:4px;align-items:center;color:#9fb0c6;font-size:12px;margin:0;font-weight:400}
+  .vbar .vinfo{margin-left:auto;color:#9fb0c6;font-size:11px;font-family:var(--mono)}
+  .vbar .verr{color:#ff9b93;font-size:12px;font-weight:600;width:100%}
+  .vbody{background:#0f1722;color:#d7e3f2;font-family:var(--mono);font-size:12px;line-height:1.5;max-height:520px;overflow:auto;padding:8px 0}
+  .viewer.err .vbody{background:#1d0b0d;color:#ffd6d3}
+  .vl{display:flex;white-space:pre}.vbody.wrap .vl{white-space:pre-wrap;word-break:break-all}
+  .vl .no{flex:0 0 auto;width:44px;text-align:right;padding-right:10px;color:#4f607a;user-select:none}
+  .vbody.nonum .vl .no{display:none}
+  .vl .cd{flex:1;padding-right:12px}
+  .vl.in{background:rgba(240,180,41,.08)}.vl.in .no{color:#a07a1c}
+  .x-tag{color:#7cb7ff}.x-an{color:#d6a4ff}.x-av{color:#a8e6a1}.x-cd{color:#f0b429}.x-cm{color:#6f8299;font-style:italic}
+  .x-pi{color:#8a9bb3}.x-hd{color:#8a9bb3}.x-k{color:#d6a4ff}.x-s{color:#a8e6a1}.x-n{color:#ffb86b}.x-l{color:#7cb7ff}.x-p{color:#9fb0c6}
+  .sec{font-size:12px;font-weight:700;color:var(--muted);margin:10px 0 4px;text-transform:uppercase;letter-spacing:.4px}
+  .sec.bad{color:var(--bad)}
+  .errdot{display:inline-block;background:var(--bad-bg);color:var(--bad);font-size:11px;font-weight:700;border-radius:99px;padding:1px 7px;margin-left:4px}
+  .kv{display:grid;grid-template-columns:160px 1fr;gap:4px 12px;font-size:12px;margin-bottom:10px}
+  .kv div:nth-child(odd){color:var(--muted);font-weight:600}
+  /* console */
+  .console{background:var(--console);color:#7ee0a1;font-family:var(--mono);font-size:12px;padding:10px 12px;border-radius:8px;height:120px;overflow:auto;white-space:pre-wrap}
+  .console .e{color:#ff8a80}.console .w{color:#ffd479}
+  /* query library */
+  .lib{display:grid;grid-template-columns:340px 1fr;gap:16px}
+  @media (max-width:900px){.lib{grid-template-columns:1fr}}
+  .qlist{max-height:60vh;overflow:auto;border:1px solid var(--line);border-radius:8px}
+  .qitem{padding:9px 12px;border-bottom:1px solid #eef1f5;cursor:pointer}
+  .qitem:hover{background:#f5f8fc}.qitem.sel{background:#e8f0fb;border-left:3px solid var(--brand)}
+  .qitem .n{font-weight:600;font-size:13px}.qitem .s{font-family:var(--mono);font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .params{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin:8px 0}
+  /* ESB Admin */
+  .adm-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+  .adm-grid>.card{margin:0}
+  @media (max-width:1000px){.adm-grid{grid-template-columns:1fr}}
+  .lvl{margin-bottom:12px}.lvl .row{flex-wrap:nowrap}.lvl select{flex:1;min-width:0}
+  .st{display:inline-block;min-width:74px;text-align:center;padding:3px 8px;border-radius:99px;font-size:11px;font-weight:700;background:#eef2f7;color:var(--muted)}
+  .st.Running{background:var(--ok-bg);color:var(--ok)}.st.Stopped,.st.Ended{background:var(--bad-bg);color:var(--bad)}
+  .st.Starting,.st.Stopping,.st.Quiescing,.st.Deployed{background:#fff4dc;color:var(--warn)}
+  .btn.red{background:var(--bad)}.btn.red:disabled{background:#e6b3af;cursor:default}.btn.red:hover{background:#a12a22}.btn.teal{background:#13807a}.btn.teal:hover{background:#0e6863}
+  .qmchips{display:flex;flex-wrap:wrap;gap:8px}
+  .qmchip{border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer;background:#f7f9fc;display:flex;gap:8px;align-items:center;font-family:var(--mono);font-size:12px}
+  .qmchip.sel{border-color:var(--brand);background:#e8f0fb}
+  .outhead{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+  .outhead code{font-family:var(--mono);font-size:12px;background:#eef2f7;padding:3px 8px;border-radius:5px;word-break:break-all}
+  .admout{background:var(--console);color:#d7e3f2;font-family:var(--mono);font-size:12px;line-height:1.5;padding:10px 12px;border-radius:8px;max-height:560px;overflow:auto;white-space:pre-wrap;word-break:break-word;min-height:80px}
+  .admout .bad{color:#ff8a80}.admout .good{color:#7ee0a1}.admout .warn{color:#ffd479}
+  .props{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:4px 16px;font-family:var(--mono);font-size:12px;margin-top:10px;max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:10px}
+  .props div b{color:var(--muted);font-weight:600}.props .key{background:#fff8e6}
+  .preview{border:2px solid #f0b429;background:#fffbf0;border-radius:8px;padding:12px;margin-top:10px}
+  .preview pre{max-height:220px}
+  .toast{position:fixed;right:20px;bottom:20px;background:#1d2433;color:#fff;padding:10px 16px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
+  .toast.show{opacity:1}
+
+  /* ---------- compact layout ---------- */
+  header{padding:8px 18px}header h1{font-size:16px}
+  .tabs{padding:0 18px}.tab{padding:7px 16px}
+  main{padding:12px 18px}
+  .card{padding:12px 14px;margin-bottom:12px;border-radius:8px}
+  .card h2{margin:0 0 8px;font-size:12px}
+  label{margin-bottom:3px;font-size:11.5px}
+  select,input[type=text],input[type=number],textarea{padding:6px 9px}
+  .btn{padding:6px 14px}.btn.sm{padding:4px 10px}
+  .chips{min-height:34px;padding:3px 5px}
+  .fgrid{display:grid;grid-template-columns:1.6fr 1.4fr .55fr 1.3fr .65fr;gap:10px}
+  .fgrid4{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:8px}
+  @media (max-width:1000px){.fgrid,.fgrid4{grid-template-columns:1fr 1fr}}
+  .vsep{width:1px;height:24px;background:var(--line);margin:0 2px}
+  .mini{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;white-space:nowrap}
+  .stats{margin-bottom:8px}.stat{padding:5px 12px;min-width:100px}.stat .v{font-size:17px}
+  .tbl-wrap.tall{max-height:calc(100vh - 330px);min-height:220px}
+  th.ck,td.ck{width:28px;text-align:center;padding-left:6px;padding-right:4px}
+  details.fold>summary{cursor:pointer;font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;list-style:none;display:flex;align-items:center;gap:6px}
+  details.fold>summary::before{content:'▸';font-size:12px}details.fold[open]>summary::before{content:'▾'}
+  details.fold>summary::-webkit-details-marker{display:none}
+  .console{height:110px}
+  .lib{grid-template-columns:300px 1fr;gap:12px}.qlist{max-height:calc(100vh - 290px)}
+  .qitem{padding:7px 10px}
+  /* ESB Admin */
+  .lvls{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  @media (max-width:1000px){.lvls{grid-template-columns:1fr}}
+  .lvls .lvl{margin:0}.lvls .row{flex-wrap:nowrap}.lvls select{flex:1;min-width:0}.lvls .btns{margin-top:6px}
+  .qmchips{gap:6px;flex:1}.qmchip{padding:3px 8px}
+  .adm-main{display:grid;grid-template-columns:minmax(360px,5fr) 7fr;gap:12px;align-items:start}
+  @media (max-width:1000px){.adm-main{grid-template-columns:1fr}}
+  .adm-main>.card{margin:0}
+  .seg{display:flex;gap:2px;background:#eef2f7;border-radius:8px;padding:3px;margin-bottom:10px}
+  .seg button{flex:1;border:0;background:transparent;padding:6px 8px;border-radius:6px;font:600 12.5px "Segoe UI",sans-serif;color:var(--muted);cursor:pointer}
+  .seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+  .tools .props{max-height:calc(100vh - 600px);min-height:110px}
+  .outcard .outhead{margin-bottom:6px;flex-wrap:nowrap}.outcard .outhead code{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1 1 0}.outcard .outhead .hint{white-space:nowrap}
+  .admout{height:calc(100vh - 330px);min-height:260px;max-height:none}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>ESB Support</h1>
+  <span class="sp"></span>
+  <button id="btnDbDisc" class="hdrbtn" title="Close all open database connections (the next query reconnects)">Disconnect DB</button>
+  <span id="modePill" class="pill">Connecting…</span>
+</header>
+<nav class="tabs">
+  <button class="tab active" data-tab="logs">DB Logs</button>
+  <button class="tab" data-tab="library">Query Library</button>
+  <button class="tab" data-tab="admin">ESB Admin</button>
+</nav>
+
+<main>
+<!-- ============================== TAB 1: DB LOGS ============================== -->
+<section id="tab-logs" class="panel active">
+  <div class="card">
+    <div class="fgrid">
+      <div><label>Database</label><select id="db"></select></div>
+      <div><label>Log source</label>
+        <select id="logSource">
+          <option value="MERGED">Merged (audit + detail)</option>
+          <option value="AUDIT">Audit table only</option>
+          <option value="DETAIL">Detail table only</option>
+        </select></div>
+      <div><label>Days</label><input id="days" type="number" min="1" max="31" value="1"></div>
+      <div id="matchWrap"><label>Match filter</label>
+        <select id="match">
+          <option value="ALL">All rows</option>
+          <option value="MATCHED">Matched only (RRN + timestamp)</option>
+          <option value="UNMATCHED">Not matched only</option>
+        </select></div>
+      <div><label>Max rows</label><input id="maxRows" type="number" min="1" max="2000" value="100"></div>
+    </div>
+    <div class="fgrid4" title="Type a value and press Enter, or paste many separated by comma / space / new line. Blank = all. Several values = IN list.">
+      <div><label>RRN (REQREF_NUMBER)</label><div class="chips" data-field="reqRefs"></div></div>
+      <div><label>Service name</label><div class="chips" data-field="serviceNames" data-distinct="SERVICE_NAME"></div></div>
+      <div><label>Requester ID</label><div class="chips" data-field="requesterIds" data-distinct="REQUESTER_ID"></div></div>
+      <div><label>Provider ID</label><div class="chips" data-field="providerIds" data-distinct="PROVIDER_ID"></div></div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn" id="btnSearch">Search &amp; Fetch Logs</button>
+      <button class="btn red" id="btnStopLogs" disabled title="Stop the running search in the database">Stop</button>
+      <button class="btn ghost" id="btnClear">Clear</button>
+      <span class="vsep"></span>
+      <button class="btn ghost" id="btnCsv" disabled>Export CSV</button>
+      <button class="btn ghost" id="btnTxt" disabled title="Timestamp, log point and payload of the ticked rows (all rows if none ticked)">Export Notepad</button>
+      <label class="row" style="margin:0;font-weight:400;color:var(--ink)"><input type="checkbox" id="allCols"> Show all columns</label>
+      <span class="hint" style="margin-left:auto">Enter or paste values · blank = all</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="stats" id="stats"></div>
+    <div class="tbl-wrap tall" id="logResult"><p class="hint" style="padding:12px">Run a search to see results.</p></div>
+  </div>
+
+  <details class="card fold" id="foldAct">
+    <summary>Activity</summary>
+    <div class="console" id="console" style="margin-top:8px"></div>
+  </details>
+</section>
+
+<!-- ============================== TAB 2: QUERY LIBRARY ============================== -->
+<section id="tab-library" class="panel">
+  <div class="lib">
+    <div class="card" style="margin:0">
+      <input type="text" id="libSearch" placeholder="Filter queries…" style="margin-bottom:8px">
+      <div class="qlist" id="qlist"><p class="hint" style="padding:12px">No queries loaded yet.</p></div>
+      <p class="hint" style="margin:6px 0 0" id="libInfo"></p>
+    </div>
+    <div class="card" style="margin:0">
+      <div class="grid" style="grid-template-columns:200px 1fr">
+        <div><label>Database</label><select id="libDb"></select></div>
+        <div><label>Selected query (editable)</label><input type="text" id="libName" placeholder="Query name"></div>
+      </div>
+      <div class="params" id="libParams"></div>
+      <textarea id="libSql" rows="6" placeholder="Select a query on the left, or type any SELECT here and press Execute (Ctrl+Enter)" style="margin-top:6px"></textarea>
+      <div class="row" style="margin-top:8px">
+        <button class="btn green" id="btnLibRun">Execute</button>
+        <button class="btn red" id="btnLibStop" disabled title="Stop the running query in the database">Stop</button>
+        <button class="btn ghost" id="btnLibSave" title="Save the name and SQL of the selected query">Save</button>
+        <button class="btn ghost" id="btnLibSaveNew" title="Save as a new query in the library">Save as new</button>
+        <button class="btn ghost" id="btnLibDel" style="color:var(--bad)" title="Delete the selected query">Delete</button>
+        <button class="btn ghost" id="btnLibCopy">Copy SQL</button>
+        <button class="btn ghost" id="btnLibCsv" disabled>Export CSV</button>
+        <span class="hint" id="libRunInfo"></span>
+      </div>
+      <div class="tbl-wrap" id="libResult" style="margin-top:10px;display:none"></div>
+    </div>
+  </div>
+
+  <details class="card fold" id="foldLoad" style="margin-top:12px">
+    <summary>Load / add queries (paste from Notepad or open a .txt file)</summary>
+    <p class="hint">One query per block: end each with <code>;</code> or leave a blank line between them.
+      A line starting with <code>--</code> above a query becomes its name. Use <code>{{RRN}}</code>-style placeholders to get input boxes.</p>
+    <textarea id="libText" rows="5" placeholder="-- Account list enquiry routing
+select * from ESB_HOST_URL_IBD where PROVIDER_ID IN ('{{PROVIDER}}') and HOST_OPERATION_NAME IN ('{{OPERATION}}');
+
+-- Errors today
+select * from ESB_AUDIT_LOG where TIMESTAMP >= trunc(sysdate) and ERROR_CODE is not null;"></textarea>
+    <div class="row" style="margin-top:8px">
+      <button class="btn" id="btnParse">Load queries</button>
+      <label class="btn ghost" style="margin:0">Open .txt / .sql file<input type="file" id="libFile" accept=".txt,.sql" hidden></label>
+      <button class="btn ghost" id="btnLibExport" title="Download the whole library as a .txt you can load again">Backup library</button>
+      <button class="btn ghost" id="btnLibRestore" title="Bring back the queries saved by the last Clear library">Restore backup</button>
+      <button class="btn ghost" id="btnLibClear" style="color:var(--bad)">Clear library</button>
+    </div>
+  </details>
+</section>
+
+<!-- ============================== TAB 3: ESB ADMIN ============================== -->
+<section id="tab-admin" class="panel">
+  <div class="card">
+    <div class="row">
+      <select id="admEnv" style="width:110px" title="Environment"></select>
+      <select id="admHost" style="width:220px" title="Server"></select>
+      <button class="btn green" id="admLoad">Connect &amp; Load</button>
+      <button class="btn red" id="admDisc" disabled>Disconnect</button>
+      <span class="st" id="admConn">Not connected</span>
+      <span class="vsep"></span>
+      <span class="mini">Queue manager</span>
+      <select id="admQm" style="width:280px" title="Queue manager used for Queues and Logs"><option value="">Connect to list (dspmq)</option></select>
+      <span class="st" id="admQmSt">—</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="lvls">
+      <div class="lvl"><label>Integration node</label>
+        <div class="row"><select id="admNode"></select><span class="st" id="admNodeSt">—</span></div>
+        <div class="row btns"><button class="btn teal sm" data-lvl="node" data-op="detail">Details</button><button class="btn sm" data-lvl="node" data-op="start">Start</button><button class="btn red sm" data-lvl="node" data-op="stop">Stop</button></div></div>
+      <div class="lvl"><label>Integration server</label>
+        <div class="row"><select id="admServer"></select><span class="st" id="admServerSt">—</span></div>
+        <div class="row btns"><button class="btn teal sm" data-lvl="server" data-op="detail">Details</button><button class="btn sm" data-lvl="server" data-op="start">Start</button><button class="btn red sm" data-lvl="server" data-op="stop">Stop</button></div></div>
+      <div class="lvl"><label>Application</label>
+        <div class="row"><select id="admApp"></select><span class="st" id="admAppSt">—</span></div>
+        <div class="row btns"><button class="btn teal sm" data-lvl="app" data-op="detail">Details</button><button class="btn sm" data-lvl="app" data-op="start">Start</button><button class="btn red sm" data-lvl="app" data-op="stop">Stop</button></div></div>
+    </div>
+  </div>
+
+  <div class="adm-main">
+    <div class="card tools">
+      <div class="seg" id="admTools">
+        <button data-tool="queues" class="on">Queues</button><button data-tool="deploy">Deploy</button><button data-tool="logs">Logs</button><button data-tool="cmd">Command</button>
+      </div>
+
+      <div class="tool" data-tool="queues">
+        <p class="hint" style="margin:0 0 8px">Queue manager · application: <b id="admQCtx">—</b></p>
+        <div class="row"><button class="btn teal sm" id="admFindQ">Find application queues</button>
+          <button class="btn sm" id="admQCreate">Create REQ / RES queues</button></div>
+        <select id="admQList" size="6" style="margin-top:8px;font-family:var(--mono);font-size:12px"></select>
+        <div class="row" style="margin-top:6px;flex-wrap:nowrap">
+          <input type="text" id="admQName" placeholder="…or a queue name, or a pattern like *XCHNGRATE*" style="flex:1;font-family:var(--mono)">
+          <button class="btn teal sm" id="admQDetail">Queue details</button></div>
+        <div id="admQProps"></div>
+        <div id="admQPreview"></div>
+      </div>
+
+      <div class="tool" data-tool="deploy" hidden>
+        <p class="hint" style="margin:0 0 8px">Deploys to the node and server selected above. Target: <b id="admDeployTarget">—</b></p>
+        <input type="file" id="admBar" accept=".bar">
+        <div class="row" style="margin-top:8px"><button class="btn green sm" id="admDeploy">Upload &amp; Deploy</button><span class="hint" id="admDeployInfo"></span></div>
+      </div>
+
+      <div class="tool" data-tool="logs" hidden>
+        <label>Log</label><select id="admLogSrc"></select>
+        <div class="grid" style="grid-template-columns:100px 1fr;margin-top:8px">
+          <div><label>Last lines</label><input type="number" id="admLogLines" value="300" min="10" max="20000"></div>
+          <div><label>Filter (optional)</label><input type="text" id="admLogFilter" placeholder="e.g. BIP2230E, node name, RRN"></div>
+        </div>
+        <div class="row" style="margin-top:8px"><button class="btn sm" id="admLogGo">Show log</button></div>
+      </div>
+
+      <div class="tool" data-tool="cmd" hidden>
+        <textarea id="admCmd" rows="3" placeholder="Any Linux command, e.g.  mqsilist -r   or   df -h /var/mqsi"></textarea>
+        <div class="row" style="margin-top:8px"><button class="btn sm" id="admRun">Run command</button><span class="hint">Ctrl+Enter · risky commands ask first</span></div>
+      </div>
+    </div>
+
+    <div class="card outcard">
+      <div class="outhead"><span class="mini">Output</span><code id="admOutCmd">—</code>
+        <span class="hint" id="admOutInfo"></span>
+        <select id="admHist" style="width:auto;max-width:200px;padding:3px 6px;font-size:12px"><option value="">History</option></select>
+        <button class="btn ghost sm" id="admOutCopy">Copy</button></div>
+      <div class="admout" id="admOut">Select an environment and server, then Connect &amp; Load.</div>
+    </div>
+  </div>
+</section>
+</main>
+<div class="toast" id="toast"></div>
+<datalist id="dl-SERVICE_NAME"></datalist><datalist id="dl-REQUESTER_ID"></datalist><datalist id="dl-PROVIDER_ID"></datalist>
+
+<script>
+(() => {
+'use strict';
+const API = '/api/esb';
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const esc = v => v == null ? '' : String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {
+  get(k, d){ try { const v = localStorage.getItem('esbSupport.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v){ try { localStorage.setItem('esbSupport.' + k, JSON.stringify(v)); } catch {} }
+};
+let DEMO = false;
+
+/* ---------------- console + toast ---------------- */
+function log(msg, cls){
+  const c = $('#console'), t = new Date().toLocaleTimeString();
+  const line = document.createElement('div'); if (cls) line.className = cls;
+  line.textContent = `[${t}] ${msg}`; c.appendChild(line); c.scrollTop = c.scrollHeight;
+}
+let toastTimer;
+function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 1800); }
+async function copyText(text){
+  try { await navigator.clipboard.writeText(text); }
+  catch { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+  toast('Copied');
+}
+
+/* ---------------- tabs ---------------- */
+$$('.tab').forEach(b => b.addEventListener('click', () => {
+  $$('.tab').forEach(x => x.classList.toggle('active', x === b));
+  $$('.panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + b.dataset.tab));
+  store.set('tab', b.dataset.tab);
+}));
+const lastTab = store.get('tab'); if (lastTab) { const b = $(`.tab[data-tab="${lastTab}"]`); if (b) b.click(); }
+
+/* ---------------- API ---------------- */
+async function api(path, opts = {}){
+  if (DEMO) return Demo.handle(path, opts);
+  const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), 120000);
+  try {
+    const res = await fetch(API + path, { ...opts, signal: ctrl.signal,
+      headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) } });
+    const body = await res.json().catch(() => ({ error: 'HTTP ' + res.status }));
+    if (!res.ok || body.error) throw new Error(body.error || ('HTTP ' + res.status));
+    return body;
+  } finally { clearTimeout(timer); }
+}
+
+/* ---------------- chip inputs ---------------- */
+const chipState = {};
+function initChips(el){
+  const field = el.dataset.field; chipState[field] = [];
+  const input = document.createElement('input'); input.type = 'text'; input.placeholder = 'blank = all';
+  if (el.dataset.distinct) input.setAttribute('list', 'dl-' + el.dataset.distinct);
+  el.appendChild(input);
+  el.addEventListener('click', () => input.focus());
+  const add = raw => {
+    raw.split(/[\s,;]+/).map(s => s.trim().replace(/^'+|'+$/g, '')).filter(Boolean).forEach(v => {
+      if (!chipState[field].includes(v)) chipState[field].push(v);
+    });
+    render();
+  };
+  const render = () => {
+    el.querySelectorAll('.chip').forEach(c => c.remove());
+    chipState[field].forEach((v, i) => {
+      const c = document.createElement('span'); c.className = 'chip';
+      c.innerHTML = `${esc(v)} <b title="remove">×</b>`;
+      c.querySelector('b').onclick = e => { e.stopPropagation(); chipState[field].splice(i, 1); render(); };
+      el.insertBefore(c, input);
+    });
+    input.placeholder = chipState[field].length ? '' : 'blank = all';
+  };
+  input.addEventListener('keydown', e => {
+    if ((e.key === 'Enter' || e.key === ',') && input.value.trim()) { e.preventDefault(); add(input.value); input.value = ''; }
+    else if (e.key === 'Enter') { e.preventDefault(); search(); }
+    else if (e.key === 'Backspace' && !input.value && chipState[field].length) { chipState[field].pop(); render(); }
+  });
+  input.addEventListener('change', () => { if (input.value.trim() && el.dataset.distinct) { add(input.value); input.value = ''; } });
+  input.addEventListener('paste', e => { e.preventDefault(); add((e.clipboardData || window.clipboardData).getData('text')); });
+  input.addEventListener('blur', () => { if (input.value.trim()) { add(input.value); input.value = ''; } });
+  el._clear = () => { chipState[field] = []; render(); };
+}
+$$('.chips').forEach(initChips);
+
+async function loadDistinct(){
+  const db = $('#db').value; if (!db) return;
+  for (const col of ['SERVICE_NAME', 'REQUESTER_ID', 'PROVIDER_ID']) {
+    try {
+      const vals = await api(`/distinct?db=${encodeURIComponent(db)}&column=${col}&days=7`);
+      $('#dl-' + col).innerHTML = vals.map(v => `<option value="${esc(v)}">`).join('');
+    } catch (e) { log(`Could not load ${col} list: ${e.message}`, 'w'); }
+  }
+}
+
+/* ---------------- databases ---------------- */
+async function loadDatabases(){
+  let dbs;
+  try { dbs = await api('/databases'); if (!dbs.length) throw new Error('No databases configured (esb.dbs.*)'); setMode(false); }
+  catch (e) { log('Backend not reachable (' + e.message + '). Switched to DEMO mode with sample data.', 'w'); DEMO = true; setMode(true); dbs = await api('/databases'); }
+  const opt = d => `<option value="${esc(d.key)}">${esc(d.label)}</option>`;
+  const logDbs = dbs.filter(d => !d.use || d.use === 'logs' || d.use === 'both');
+  $('#db').innerHTML = (logDbs.length ? logDbs : dbs).map(opt).join('');      // DB Logs: log databases only
+  $('#libDb').innerHTML = dbs.map(opt).join('');                              // Query Library: logs + config
+  const lastLog = store.get('db'), lastLib = store.get('libDbSel');
+  if (lastLog && $(`#db option[value="${CSS.escape(lastLog)}"]`)) $('#db').value = lastLog;
+  if (lastLib && $(`#libDb option[value="${CSS.escape(lastLib)}"]`)) $('#libDb').value = lastLib;
+  loadDistinct();
+}
+function setMode(demo){ const p = $('#modePill'); p.textContent = demo ? 'DEMO DATA' : 'Connected'; p.classList.toggle('demo', demo); }
+$('#db').addEventListener('change', e => { store.set('db', e.target.value); loadDistinct(); });
+$('#libDb').addEventListener('change', e => store.set('libDbSel', e.target.value));
+
+/* ---------------- message viewer: Raw / Format / Format inner (SoapUI-style) ---------------- */
+// A "line" is {d: indent level, segs: [[cssClass, text], ...], inner: bool, raw: bool}
+const Fmt = (() => {
+  const IND = '  ';
+  const looksXml = t => /^<[\s\S]*>$/.test(t);
+  const looksJson = t => /^[\[{][\s\S]*[\]}]$/.test(t);
+
+  /* ---- JSON: token based, keeps numbers exactly as written (no precision loss on long RRNs) ---- */
+  function json(raw, inner) {
+    try { JSON.parse(raw); } catch (e) { throw new Error('Not valid JSON: ' + e.message); }
+    const L = []; let d = 0, cur = { d: 0, segs: [] };
+    const nl = nd => { if (cur.segs.length) L.push(cur); cur = { d: nd, segs: [] }; };
+    const nextCh = j => { while (j < raw.length && /\s/.test(raw[j])) j++; return raw[j]; };
+    for (let i = 0; i < raw.length; i++) {
+      const c = raw[i];
+      if (/\s/.test(c)) continue;
+      if (c === '"') {
+        let j = i + 1; while (j < raw.length && raw[j] !== '"') { if (raw[j] === '\\') j++; j++; }
+        const tok = raw.slice(i, j + 1); i = j;
+        const isKey = nextCh(i + 1) === ':';
+        if (!isKey && inner) {
+          const val = JSON.parse(tok).trim();
+          const sub = (looksXml(val) || looksJson(val)) ? tryFormat(val, true) : null;
+          if (sub) { cur.segs.push(['x-p', '(formatted inner content)']); nl(d + 1); sub.forEach(l => L.push({ ...l, d: l.d + d + 1, inner: true })); cur = { d, segs: [] }; continue; }
+        }
+        cur.segs.push([isKey ? 'x-k' : 'x-s', tok]);
+      } else if (c === '{' || c === '[') {
+        const close = c === '{' ? '}' : ']';
+        if (nextCh(i + 1) === close) { cur.segs.push(['x-p', c + close]); i = raw.indexOf(close, i + 1); continue; }
+        cur.segs.push(['x-p', c]); d++; nl(d);
+      } else if (c === '}' || c === ']') { d--; nl(d); cur.segs.push(['x-p', c]); }
+      else if (c === ',') { cur.segs.push(['x-p', ',']); nl(d); }
+      else if (c === ':') cur.segs.push(['x-p', ': ']);
+      else {
+        let j = i; while (j < raw.length && !/[\s,}\]]/.test(raw[j])) j++;
+        const tok = raw.slice(i, j); i = j - 1;
+        cur.segs.push([/^-?\d/.test(tok) ? 'x-n' : 'x-l', tok]);
+      }
+    }
+    if (cur.segs.length) L.push(cur);
+    return L;
+  }
+
+  /* ---- XML / SOAP: browser parser checks validity; own tokenizer keeps everything exactly as written
+          (attribute order and quotes, entities like &amp;, CDATA, comments, <?xml?>, namespaces) ---- */
+  const decode = v => v.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+    .replace(/&#x([0-9a-f]+);/gi, (m, h) => String.fromCharCode(parseInt(h, 16))).replace(/&#(\d+);/g, (m, n) => String.fromCharCode(+n)).replace(/&amp;/g, '&');
+  function tokenize(src) {
+    const root = { kids: [] }, stack = [root]; let i = 0;
+    const top = () => stack[stack.length - 1];
+    const upto = (str, from) => { const j = src.indexOf(str, from); return j < 0 ? src.length : j; };
+    while (i < src.length) {
+      if (src.startsWith('<?', i)) { const j = upto('?>', i); top().kids.push({ t: 'pi', v: src.slice(i, j + 2) }); i = j + 2; }
+      else if (src.startsWith('<!--', i)) { const j = upto('-->', i); top().kids.push({ t: 'cm', v: src.slice(i, j + 3) }); i = j + 3; }
+      else if (src.startsWith('<![CDATA[', i)) { const j = upto(']]>', i); top().kids.push({ t: 'cd', v: src.slice(i + 9, j) }); i = j + 3; }
+      else if (src.startsWith('<!', i)) { const k = src.indexOf('[', i), g = src.indexOf('>', i); const j = (k > -1 && k < g) ? upto(']>', i) + 1 : g; top().kids.push({ t: 'pi', v: src.slice(i, j + 1) }); i = j + 1; }
+      else if (src.startsWith('</', i)) { const j = upto('>', i); if (stack.length > 1) stack.pop(); i = j + 1; }
+      else if (src[i] === '<') {
+        let j = i + 1, q = null;
+        for (; j < src.length; j++) { const c = src[j]; if (q) { if (c === q) q = null; } else if (c === '"' || c === "'") q = c; else if (c === '>') break; }
+        let inside = src.slice(i + 1, j).trim(); const self = inside.endsWith('/'); if (self) inside = inside.slice(0, -1);
+        const name = (inside.match(/^[^\s/>]+/) || [''])[0], attrs = [], re = /([^\s=]+)\s*=\s*("[^"]*"|'[^']*')/g; let m;
+        const rest = inside.slice(name.length); while ((m = re.exec(rest))) attrs.push([m[1], m[2]]);
+        const el = { t: 'el', name, attrs, kids: [] }; top().kids.push(el); if (!self) stack.push(el); i = j + 1;
+      } else { const j = upto('<', i); top().kids.push({ t: 'tx', v: src.slice(i, j) }); i = j; }
+    }
+    return root.kids;
+  }
+  function xml(raw, inner) {
+    const doc = new DOMParser().parseFromString(raw, 'application/xml');
+    const pe = doc.getElementsByTagName('parsererror')[0];
+    if (pe) throw new Error('Not valid XML: ' + pe.textContent.replace(/\s+/g, ' ').replace(/Below is a rendering[\s\S]*$/i, '').replace(/^.*?(error on line)/i, '$1').trim().slice(0, 160));
+    const L = [];
+    tokenize(raw).forEach(n => node(n, 0, L, inner));
+    return L;
+  }
+  function verbatim(text, d, cls, L) { // multi-line content kept exactly as stored
+    text.split('\n').forEach((ln, k) => L.push({ d: k === 0 ? d : 0, segs: [[cls, ln.replace(/\r$/, '')]], raw: k > 0 }));
+  }
+  function innerBlock(val, d, L) {
+    const sub = tryFormat(val.trim(), true);
+    if (!sub) return false;
+    sub.forEach(l => L.push({ ...l, d: l.raw ? l.d : l.d + d, inner: true }));
+    return true;
+  }
+  const isStruct = v => looksXml(v.trim()) || looksJson(v.trim());
+  function openTag(n, selfClose) {
+    const segs = [['x-tag', '<' + n.name]];
+    n.attrs.forEach(([k, v]) => segs.push(['x-p', ' '], ['x-an', k], ['x-p', '='], ['x-av', v]));
+    segs.push(['x-tag', selfClose ? '/>' : '>']);
+    return segs;
+  }
+  function node(n, d, L, inner) {
+    if (n.t === 'el') {
+      const kids = n.kids.filter(c => !(c.t === 'tx' && !c.v.trim()));
+      if (!kids.length) { L.push({ d, segs: openTag(n, true) }); return; }
+      const only = kids.length === 1 ? kids[0] : null;
+      const structured = only && inner && ((only.t === 'cd' && isStruct(only.v)) || (only.t === 'tx' && isStruct(decode(only.v)) && /&lt;|&#/.test(only.v)));
+      if (only && !structured && (only.t === 'tx' || only.t === 'cd') && !only.v.includes('\n')) {
+        L.push({ d, segs: [...openTag(n), only.t === 'cd' ? ['x-cd', '<![CDATA[' + only.v + ']]>'] : ['', only.v], ['x-tag', '</' + n.name + '>']] }); return;
+      }
+      L.push({ d, segs: openTag(n) });
+      kids.forEach(c => node(c, d + 1, L, inner));
+      L.push({ d, segs: [['x-tag', '</' + n.name + '>']] });
+    } else if (n.t === 'tx') {
+      const dec = decode(n.v).trim();
+      if (inner && /&lt;|&#/.test(n.v) && isStruct(dec)) {
+        L.push({ d, segs: [['x-cm', '<!-- escaped content, unescaped and formatted below -->']], inner: true });
+        if (innerBlock(dec, d, L)) return; L.pop();
+      }
+      n.v.split('\n').map(x => x.trim()).filter(Boolean).forEach(x => L.push({ d, segs: [['', x]] }));
+    } else if (n.t === 'cd') {
+      if (inner && isStruct(n.v)) {
+        L.push({ d, segs: [['x-cd', '<![CDATA[']] });
+        if (innerBlock(n.v, d + 1, L)) { L.push({ d, segs: [['x-cd', ']]>']] }); return; }
+        L.pop();
+      }
+      verbatim('<![CDATA[' + n.v + ']]>', d, 'x-cd', L);
+    } else if (n.t === 'cm') verbatim(n.v, d, 'x-cm', L);
+    else if (n.t === 'pi') verbatim(n.v, d, 'x-pi', L);
+  }
+
+  /* ---- detection: JSON, XML, or text/headers before the message ---- */
+  function detect(raw) {
+    const t = raw.trim();
+    if (looksJson(t)) return { type: 'JSON', prefix: '', body: t };
+    if (t[0] === '<') return { type: 'XML', prefix: '', body: t };
+    const i = t.search(/<[A-Za-z?!]|[{\[]/);
+    if (i > 0) {
+      const body = t.slice(i).trim();
+      if (body[0] === '<') return { type: 'XML', prefix: t.slice(0, i), body };
+      if (looksJson(body)) return { type: 'JSON', prefix: t.slice(0, i), body };
+    }
+    return { type: 'TEXT', prefix: '', body: t };
+  }
+  function format(raw, inner) {
+    const det = detect(raw);
+    if (det.type === 'TEXT') throw new Error('Plain text - nothing to format');
+    const L = det.type === 'JSON' ? json(det.body, inner) : xml(det.body, inner);
+    if (det.prefix) { const pre = []; det.prefix.trimEnd().split('\n').forEach(x => pre.push({ d: 0, segs: [['x-hd', x]] })); return pre.concat(L); }
+    return L;
+  }
+  function tryFormat(raw, inner) { try { return format(raw, inner); } catch { return null; } }
+  function rawLines(raw) { return String(raw).split('\n').map(x => ({ d: 0, segs: [['', x.replace(/\r$/, '')]] })); }
+  function hasInner(raw) { // is there anything for "Format inner" to do?
+    return /<!\[CDATA\[\s*[<{\[]/.test(raw) || /&lt;[A-Za-z?]/.test(raw) || /"\s*:\s*"\s*(<|\{|\\")/.test(raw);
+  }
+  const text = L => L.map(l => IND.repeat(l.d) + l.segs.map(s => s[1]).join('')).join('\n');
+  // XML text in segs is already escaped for XML; HTML-escape everything for display
+  const html = L => L.map((l, k) => `<div class="vl${l.inner ? ' in' : ''}"><span class="no">${k + 1}</span><span class="cd">${IND.repeat(l.d)}${l.segs.map(s => s[0] ? `<span class="${s[0]}">${esc(s[1])}</span>` : esc(s[1])).join('')}</span></div>`).join('');
+  return { format, rawLines, hasInner, detect, text, html };
+})();
+
+/** Puts a viewer for one message (payload or ERROR_DESC) into el. */
+function mountViewer(el, raw, opts = {}) {
+  raw = raw == null ? '' : String(raw);
+  const det = Fmt.detect(raw), big = raw.length > 2000000;
+  const prefs = store.get('viewer', { mode: 'raw', wrap: true, nums: true });
+  el.className = 'viewer' + (opts.error ? ' err' : '');
+  el.innerHTML = `<div class="vbar">
+      <button data-m="raw">Raw</button>
+      <button data-m="fmt" ${det.type === 'TEXT' ? 'disabled title="Plain text - nothing to format"' : ''}>Format</button>
+      <button data-m="inner" ${Fmt.hasInner(raw) ? '' : 'disabled title="No CDATA / escaped XML / embedded JSON found"'}>Format inner</button>
+      <button data-a="copy">Copy</button>
+      <label><input type="checkbox" data-o="wrap"> Wrap</label>
+      <label><input type="checkbox" data-o="nums"> Line no.</label>
+      <span class="vinfo">${det.type} · ${raw.length.toLocaleString()} chars</span>
+    </div><div class="vbody"></div>`;
+  const body = el.querySelector('.vbody'), bar = el.querySelector('.vbar');
+  let current = raw;
+  const setErr = msg => { let e = bar.querySelector('.verr'); if (!msg) { if (e) e.remove(); return; } if (!e) { e = document.createElement('div'); e.className = 'verr'; bar.appendChild(e); } e.textContent = msg; };
+  const show = mode => {
+    let L = null; setErr('');
+    if (mode !== 'raw') {
+      if (big && !confirm('This message is ' + (raw.length / 1e6).toFixed(1) + ' MB. Formatting may take a few seconds. Continue?')) mode = 'raw';
+      else { try { L = Fmt.format(raw, mode === 'inner'); } catch (e) { setErr(e.message + ' - showing raw message unchanged.'); mode = 'raw'; } }
+    }
+    if (!L) L = Fmt.rawLines(raw);
+    current = mode === 'raw' ? raw : Fmt.text(L);
+    body.innerHTML = Fmt.html(L);
+    bar.querySelectorAll('button[data-m]').forEach(b => b.classList.toggle('on', b.dataset.m === mode));
+    return mode;
+  };
+  const opt = () => { body.classList.toggle('wrap', prefs.wrap); body.classList.toggle('nonum', !prefs.nums); };
+  bar.querySelector('[data-o=wrap]').checked = prefs.wrap; bar.querySelector('[data-o=nums]').checked = prefs.nums; opt();
+  bar.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b || b.disabled) return;
+    if (b.dataset.a === 'copy') return copyText(current);
+    prefs.mode = show(b.dataset.m); store.set('viewer', prefs);
+  });
+  bar.addEventListener('change', e => { const o = e.target.dataset.o; if (!o) return; prefs[o] = e.target.checked; store.set('viewer', prefs); opt(); });
+  // open in the view used last time (Raw the first time)
+  const start = prefs.mode === 'inner' && !Fmt.hasInner(raw) ? 'fmt' : prefs.mode;
+  show(det.type === 'TEXT' || big ? 'raw' : start);
+}
+
+window.EsbViewer = { Fmt, mountViewer };
+
+/* ---------------- Stop button: cancels the running statement in Oracle (server side) ---------------- */
+const newReqId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+const stoppedMsg = m => /ORA-01013/.test(m) ? 'Stopped by user.' : m;
+async function stoppable(stopBtn, fn){
+  const id = newReqId();
+  stopBtn.disabled = false; stopBtn.textContent = 'Stop';
+  stopBtn.onclick = () => {
+    stopBtn.disabled = true; stopBtn.textContent = 'Stopping…'; log('Stop requested');
+    api('/cancel', { method: 'POST', body: JSON.stringify({ id }) }).catch(() => {});
+  };
+  try { return await fn(id); }
+  finally { stopBtn.disabled = true; stopBtn.textContent = 'Stop'; stopBtn.onclick = null; }
+}
+
+/* ---------------- DB LOG SEARCH ---------------- */
+const MAIN_COLS = ['PAYLOAD', 'TIMESTAMP', 'LOG_POINT', 'URL', 'STATUS', 'ERROR_SOURCE', 'ERROR_CODE', 'MATCH_STATUS'];
+const DETAIL_COLS = ['REQREF_NUMBER', 'ESBREF_NUMBER', 'TRANREF_NUMBER', 'SERVICE_NAME', 'REQUESTER_ID', 'PROVIDER_ID', 'ESB_STATUS', 'HOST_ERROR_CODE', 'HOST_ERROR_DESC'];
+const COLSETS = {
+  MERGED: { main: MAIN_COLS, kv: DETAIL_COLS, payloadFrom: 'detail table' },
+  AUDIT:  { main: ['PAYLOAD', 'TIMESTAMP', 'LOG_POINT', 'URL', 'STATUS', 'ERROR_SOURCE', 'ERROR_CODE', 'ESB_STATUS'], kv: DETAIL_COLS, payloadFrom: 'audit table' },
+  DETAIL: { main: ['PAYLOAD', 'TIMESTAMP', 'LOG_POINT', 'REQREF_NUMBER', 'ESBREF_NUMBER', 'PROVIDER_ID'], kv: [], payloadFrom: 'detail table' }
+};
+function syncSource(){
+  const merged = $('#logSource').value === 'MERGED';
+  $('#matchWrap').style.opacity = merged ? '' : '.4'; $('#match').disabled = !merged;
+  $('#matchWrap').title = merged ? '' : 'Match filter applies to the merged view only';
+  store.set('logSource', $('#logSource').value);
+}
+$('#logSource').value = store.get('logSource', 'MERGED'); syncSource();
+$('#logSource').addEventListener('change', syncSource);
+let lastLog = null;
+
+async function search(){
+  // pick up anything typed but not yet turned into a chip
+  $$('.chips input').forEach(i => i.dispatchEvent(new Event('blur')));
+  const body = {
+    db: $('#db').value, days: +$('#days').value || 1, match: $('#match').value, maxRows: +$('#maxRows').value || 100, source: $('#logSource').value,
+    reqRefs: chipState.reqRefs, serviceNames: chipState.serviceNames, requesterIds: chipState.requesterIds, providerIds: chipState.providerIds
+  };
+  const btn = $('#btnSearch'); btn.disabled = true; btn.textContent = 'Searching…';
+  log(`Search (${body.source}): db=${body.db}, days=${body.days}, RRN=[${body.reqRefs.join(',')}], service=[${body.serviceNames.join(',')}], requester=[${body.requesterIds.join(',')}], provider=[${body.providerIds.join(',')}], filter=${body.match}`);
+  try {
+    const r = await stoppable($('#btnStopLogs'), id => api('/logs', { method: 'POST', body: JSON.stringify({ ...body, requestId: id }) }));
+    r.source = r.source || body.source; lastLog = r; renderLogs(); pollStatus();
+    log(`Done: ${r.rowCount} rows in ${r.elapsedMs} ms${r.truncated ? ' (truncated – raise max rows or narrow search)' : ''}`);
+  } catch (e) {
+    const m = stoppedMsg(e.message);
+    $('#logResult').innerHTML = `<p class="err" style="padding:12px">${esc(m)}</p>`; $('#stats').innerHTML = '';
+    log(m === e.message ? 'Error: ' + m : m, m === e.message ? 'e' : 'w');
+  } finally { btn.disabled = false; btn.textContent = 'Search & Fetch Logs'; }
+}
+
+function renderLogs(){
+  const r = lastLog; if (!r) return;
+  const idx = {}; r.columns.forEach((c, i) => idx[c] = i);
+  const get = (row, c) => idx[c] == null ? '' : row[idx[c]];
+  const set = COLSETS[r.source] || COLSETS.MERGED, merged = (r.source || 'MERGED') === 'MERGED';
+  const matched = r.rows.filter(x => get(x, 'MATCH_STATUS') === 'MATCHED').length;
+  const rrns = new Set(r.rows.map(x => get(x, 'REQREF_NUMBER'))).size;
+  const label = { MERGED: 'Merged', AUDIT: 'Audit only', DETAIL: 'Detail only' }[r.source || 'MERGED'];
+  $('#stats').innerHTML = `
+    <div class="stat"><div class="v">${r.rowCount}</div><div class="k">Rows · ${label}</div></div>
+    ${merged ? `<div class="stat ok"><div class="v">${matched}</div><div class="k">Matched</div></div>
+    <div class="stat bad"><div class="v">${r.rowCount - matched}</div><div class="k">Not matched</div></div>` : ''}
+    <div class="stat"><div class="v">${rrns}</div><div class="k">Distinct RRN</div></div>
+    <div class="stat"><div class="v">${r.elapsedMs} ms</div><div class="k">Query time</div></div>`;
+  $('#btnCsv').disabled = !r.rowCount; $('#btnTxt').disabled = !r.rowCount;
+  if (!r.rowCount) { $('#logResult').innerHTML = '<p class="hint" style="padding:12px">No rows found.</p>'; return; }
+  const cols = [...new Set($('#allCols').checked ? set.main.concat(['ERROR_DESC'], set.kv) : set.main)].filter(c => c in idx);
+  r.sel = r.sel || new Set();
+  let h = '<table><thead><tr><th class="ck"><input type="checkbox" id="chkAll" title="Select all rows"></th>' + cols.map(c => `<th>${c === 'MATCH_STATUS' ? 'MATCH' : c}</th>`).join('') + '</tr></thead><tbody>';
+  r.rows.forEach((row, i) => {
+    h += `<tr data-i="${i}"><td class="ck"><input type="checkbox" data-ck="${i}" ${r.sel.has(i) ? 'checked' : ''}></td>` + cols.map(c => {
+      const v = get(row, c);
+      if (c === 'PAYLOAD') return `<td><button class="btn green sm" data-act="expand">Expand</button> <button class="btn ghost sm" data-act="copy">Copy</button>${get(row, 'ERROR_DESC') ? '<span class="errdot" title="This log point has ERROR_DESC">ERROR</span>' : ''}</td>`;
+      if (c === 'MATCH_STATUS') return `<td><span class="tag ${v === 'MATCHED' ? 'ok' : 'bad'}">${v === 'MATCHED' ? 'MATCHED' : 'NOT MATCHED'}</span></td>`;
+      return `<td class="${c === 'TIMESTAMP' || c.endsWith('NUMBER') ? 'mono' : ''}" title="${esc(v)}">${esc(v)}</td>`;
+    }).join('') + '</tr>';
+  });
+  $('#logResult').innerHTML = h + '</tbody></table>';
+  const syncSel = () => {
+    const n = r.sel.size; $('#btnTxt').textContent = n ? `Export Notepad (${n})` : 'Export Notepad';
+    const all = $('#chkAll'); all.checked = n > 0 && n === r.rows.length; all.indeterminate = n > 0 && n < r.rows.length;
+  };
+  $('#logResult').querySelectorAll('input[data-ck]').forEach(c => c.addEventListener('change', () => {
+    c.checked ? r.sel.add(+c.dataset.ck) : r.sel.delete(+c.dataset.ck); syncSel();
+  }));
+  $('#chkAll').addEventListener('change', e => {
+    r.sel = e.target.checked ? new Set(r.rows.map((x, i) => i)) : new Set();
+    $('#logResult').querySelectorAll('input[data-ck]').forEach(c => c.checked = e.target.checked); syncSel();
+  });
+  syncSel();
+  $('#logResult').querySelectorAll('tr[data-i] button').forEach(b => b.addEventListener('click', () => {
+    const tr = b.closest('tr'), row = r.rows[+tr.dataset.i];
+    if (b.dataset.act === 'copy') {
+      const pl = get(row, 'PAYLOAD') || '', er = get(row, 'ERROR_DESC') || '';
+      return copyText(pl && er ? pl + '\n\n----- ERROR_DESC -----\n' + er : (pl || er));
+    }
+    const next = tr.nextElementSibling;
+    if (next && next.classList.contains('detail')) { next.remove(); b.textContent = 'Expand'; return; }
+    const d = document.createElement('tr'); d.className = 'detail'; d.style.display = '';
+    const kv = set.kv.filter(c => c in idx).map(c => `<div>${c}</div><div>${esc(get(row, c)) || '—'}</div>`).join('');
+    const payload = get(row, 'PAYLOAD'), errDesc = get(row, 'ERROR_DESC');
+    let body = '';
+    if (errDesc) body += `<div class="sec bad">Exception list (ERROR_DESC from audit table)</div><div data-v="err"></div>`;
+    if (payload) body += `<div class="sec">Payload (from ${set.payloadFrom})</div><div data-v="payload"></div>`;
+    if (!payload) body += `<p class="hint">${!merged ? 'No payload stored in this row.' : get(row, 'MATCH_STATUS') === 'MATCHED' ? 'Detail row found but PAYLOAD is empty.' : 'No matching detail row (RRN + timestamp did not match), so no payload.'}</p>`;
+    d.innerHTML = `<td colspan="${cols.length + 1}"><div class="kv">${kv}</div>${body}</td>`;
+    const ve = d.querySelector('[data-v=err]'), vp = d.querySelector('[data-v=payload]');
+    if (ve) mountViewer(ve, errDesc, { error: true });
+    if (vp) mountViewer(vp, payload);
+    tr.after(d); b.textContent = 'Collapse';
+  }));
+}
+$('#allCols').addEventListener('change', renderLogs);
+$('#btnSearch').addEventListener('click', search);
+$('#btnClear').addEventListener('click', () => { $$('.chips').forEach(c => c._clear()); $('#days').value = 1; $('#match').value = 'ALL'; });
+$('#btnCsv').addEventListener('click', () => lastLog && downloadCsv(lastLog, 'esb_logs'));
+// Export Notepad: timestamp, log point and payload of the ticked rows (all rows if none ticked), oldest first
+$('#btnTxt').addEventListener('click', () => {
+  const r = lastLog; if (!r || !r.rowCount) return;
+  const idx = {}; r.columns.forEach((c, i) => idx[c] = i);
+  const get = (row, c) => idx[c] == null ? '' : (row[idx[c]] == null ? '' : String(row[idx[c]]));
+  let list = (r.sel && r.sel.size ? [...r.sel] : r.rows.map((x, i) => i)).map(i => r.rows[i]);
+  list.sort((a, b) => get(a, 'TIMESTAMP') < get(b, 'TIMESTAMP') ? -1 : get(a, 'TIMESTAMP') > get(b, 'TIMESTAMP') ? 1 : 0);
+  const pretty = p => { if (!p) return '(no payload)'; try { return Fmt.text(Fmt.format(p, false)); } catch { return p; } };
+  const line = '='.repeat(70);
+  const out = [];
+  list.forEach((row, n) => {
+    out.push(line, `#${n + 1}`, `Timestamp : ${get(row, 'TIMESTAMP')}`, `Log point : ${get(row, 'LOG_POINT')}`, 'Payload   :', pretty(get(row, 'PAYLOAD')), '');
+  });
+  const rrns = [...new Set(list.map(x => get(x, 'REQREF_NUMBER')).filter(Boolean))];
+  const d0 = new Date(), p2 = n => String(n).padStart(2, '0');
+  const stamp = `${d0.getFullYear()}-${p2(d0.getMonth() + 1)}-${p2(d0.getDate())}_${p2(d0.getHours())}${p2(d0.getMinutes())}`;
+  const name = `esb_logs_${rrns.length === 1 ? rrns[0].replace(/[^A-Za-z0-9_-]/g, '') + '_' : ''}${stamp}.txt`;
+  const text = out.join('\n').replace(/\r?\n/g, '\r\n'); // Windows line endings for Notepad
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+  a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast(`${list.length} log(s) exported${r.sel && r.sel.size ? '' : ' (no rows ticked - exported all)'}`);
+  log(`Export Notepad: ${list.length} row(s) -> ${name}`);
+});
+
+/* ---------------- generic result table (direct SQL + library) ---------------- */
+function renderGrid(target, r){
+  target.style.display = '';
+  if (!r.rowCount) { target.innerHTML = `<p class="hint" style="padding:12px">No rows. (${r.elapsedMs} ms)</p>`; return; }
+  let h = '<table><thead><tr><th>#</th>' + r.columns.map(c => `<th>${esc(c)}</th>`).join('') + '</tr></thead><tbody>';
+  r.rows.forEach((row, i) => {
+    h += `<tr><td class="mono">${i + 1}</td>` + row.map(v => {
+      const s = v == null ? '' : String(v);
+      return s.length > 120 ? `<td class="mono" title="click to copy" data-copy="1">${esc(s.slice(0, 120))}…</td>` : `<td title="${esc(s)}">${esc(s)}</td>`;
+    }).join('') + '</tr>';
+  });
+  target.innerHTML = h + '</tbody></table>';
+  target.querySelectorAll('td[data-copy]').forEach(td => td.addEventListener('click', () => {
+    const tr = td.parentElement, ci = Array.from(tr.children).indexOf(td) - 1, ri = Array.from(tr.parentElement.children).indexOf(tr);
+    copyText(String(r.rows[ri][ci]));
+  }));
+}
+function downloadCsv(r, name){
+  const q = v => { const s = v == null ? '' : String(v); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const csv = [r.columns.map(q).join(',')].concat(r.rows.map(row => row.map(q).join(','))).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' }));
+  a.download = `${name}_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.csv`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+async function runSql(db, sql, target, info, stopBtn){
+  if (!sql.trim()) { toast('Enter a SQL statement'); return null; }
+  log('Direct SQL on ' + db + ': ' + sql.replace(/\s+/g, ' ').slice(0, 200));
+  try {
+    const r = await stoppable(stopBtn, id => api('/sql', { method: 'POST', body: JSON.stringify({ db, sql, requestId: id }) }));
+    renderGrid(target, r); pollStatus();
+    const msg = `${r.rowCount} rows in ${r.elapsedMs} ms${r.truncated ? ' (truncated)' : ''}`;
+    if (info) info.textContent = msg; log('SQL done: ' + msg);
+    return r;
+  } catch (e) {
+    const m = stoppedMsg(e.message);
+    target.style.display = ''; target.innerHTML = `<p class="err" style="padding:12px">${esc(m)}</p>`;
+    if (info) info.textContent = ''; log(m === e.message ? 'SQL error: ' + m : m, m === e.message ? 'e' : 'w'); return null;
+  }
+}
+/* ---------------- QUERY LIBRARY ---------------- */
+let library = store.get('library', []);
+let selected = -1, lastLib = null;
+function parseQueries(text){
+  text = text.replace(/\r\n?/g, '\n');
+  const blocks = /;\s*(\n|$)/.test(text) ? text.split(/;\s*(?:\n|$)/) : text.split(/\n\s*\n/);
+  const out = [];
+  blocks.forEach(b => {
+    const lines = b.split('\n'); let name = '';
+    while (lines.length && !lines[0].trim()) lines.shift();
+    while (lines.length && (/^\s*(--|#|\/\/)/.test(lines[0]) || (!/^\s*(select|with)\b/i.test(lines[0]) && lines.length > 1 && /^\s*(select|with)\b/i.test(lines[1])))) {
+      const l = lines.shift().replace(/^\s*(--|#|\/\/)\s*/, '').trim(); if (l && !name) name = l;
+    }
+    const sql = lines.join('\n').trim().replace(/[;\/]\s*$/, '').trim();
+    if (sql) out.push({ name: name || sql.replace(/\s+/g, ' ').slice(0, 60), sql });
+  });
+  return out;
+}
+function saveLib(){ store.set('library', library); }
+function renderLib(){
+  const f = $('#libSearch').value.toLowerCase();
+  const items = library.map((q, i) => ({ q, i })).filter(({ q }) => !f || q.name.toLowerCase().includes(f) || q.sql.toLowerCase().includes(f));
+  $('#libInfo').textContent = library.length ? `${library.length} queries in library` : '';
+  $('#qlist').innerHTML = items.length ? items.map(({ q, i }) =>
+    `<div class="qitem ${i === selected ? 'sel' : ''}" data-i="${i}"><div class="n">${esc(q.name)}</div><div class="s">${esc(q.sql.replace(/\s+/g, ' '))}</div></div>`).join('')
+    : '<p class="hint" style="padding:12px">No queries loaded yet.</p>';
+  $$('#qlist .qitem').forEach(el => {
+    el.addEventListener('click', () => selectQuery(+el.dataset.i));
+    el.addEventListener('dblclick', () => { selectQuery(+el.dataset.i); $('#btnLibRun').click(); });
+  });
+}
+function selectQuery(i){
+  selected = i; const q = library[i];
+  $('#libName').value = q.name; $('#libSql').value = q.sql; renderParams(); renderLib();
+}
+function renderParams(){
+  // any name between {{ }} - spaces allowed, e.g. {{Backend Operation}}; same name twice = one box
+  const names = [...new Set([...$('#libSql').value.matchAll(/\{\{\s*([^{}]+?)\s*\}\}/g)].map(m => m[1]))];
+  const prev = store.get('params', {});
+  $('#libParams').innerHTML = names.map(n => `<div><label>${esc(n)}</label><input type="text" data-p="${esc(n)}" value="${esc(prev[n] || '')}"></div>`).join('');
+}
+$('#libSql').addEventListener('input', renderParams);
+$('#btnParse').addEventListener('click', () => {
+  const qs = parseQueries($('#libText').value); if (!qs.length) return toast('No queries found');
+  const seen = new Set(library.map(q => q.sql.replace(/\s+/g, ' ').toLowerCase()));
+  const fresh = qs.filter(q => !seen.has(q.sql.replace(/\s+/g, ' ').toLowerCase()));
+  library = library.concat(fresh); saveLib(); renderLib();
+  toast(`${fresh.length} added${qs.length - fresh.length ? `, ${qs.length - fresh.length} duplicate(s) skipped` : ''}`);
+});
+$('#libFile').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  const rd = new FileReader(); rd.onload = () => { $('#libText').value = rd.result; $('#btnParse').click(); }; rd.readAsText(f); e.target.value = '';
+});
+// ---- library: save / save as new / delete / backup / restore ----
+const libToText = list => list.map(q => `-- ${q.name.replace(/[\r\n]+/g, ' ')}\n${q.sql.trim().replace(/;\s*$/, '')};`).join('\n\n');
+function downloadText(name, text){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text.replace(/\r?\n/g, '\r\n')], { type: 'text/plain;charset=utf-8' }));
+  a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+const fileStamp = () => { const d = new Date(), p2 = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}`; };
+function backupLibrary(){
+  if (!library.length) return false;
+  store.set('libraryBackup', { at: new Date().toLocaleString(), items: library });
+  downloadText(`query_library_backup_${fileStamp()}.txt`, libToText(library));
+  return true;
+}
+function clearEditor(){ selected = -1; $('#libName').value = ''; $('#libSql').value = ''; renderParams(); }
+$('#btnLibSave').addEventListener('click', () => {
+  const name = $('#libName').value.trim(), sql = $('#libSql').value.trim();
+  if (!sql) return toast('Nothing to save');
+  if (selected < 0) return $('#btnLibSaveNew').click();
+  library[selected] = { name: name || sql.replace(/\s+/g, ' ').slice(0, 60), sql }; saveLib(); renderLib(); toast('Query saved');
+});
+$('#btnLibSaveNew').addEventListener('click', () => {
+  const sql = $('#libSql').value.trim(); if (!sql) return toast('Nothing to save');
+  let name = $('#libName').value.trim() || sql.replace(/\s+/g, ' ').slice(0, 60);
+  if (library.some(q => q.name === name)) name += ' (copy)';
+  library.push({ name, sql }); selected = library.length - 1; $('#libName').value = name; saveLib(); renderLib(); toast('Saved as new query');
+});
+$('#btnLibDel').addEventListener('click', () => {
+  if (selected < 0) return toast('Select a query first');
+  if (!confirm(`Delete this query?\n\n${library[selected].name}`)) return;
+  library.splice(selected, 1); saveLib(); clearEditor(); renderLib(); toast('Query deleted');
+});
+$('#btnLibExport').addEventListener('click', () => { if (!backupLibrary()) toast('Library is empty'); else toast('Backup downloaded'); });
+$('#btnLibClear').addEventListener('click', () => {
+  if (!library.length) return toast('Library is already empty');
+  if (!confirm(`Remove all ${library.length} queries?\n\nA backup file is downloaded first, and "Restore backup" can bring them back.`)) return;
+  backupLibrary(); library = []; saveLib(); clearEditor(); renderLib(); $('#foldLoad').open = true; toast('Library cleared - backup saved');
+});
+$('#btnLibRestore').addEventListener('click', () => {
+  const bk = store.get('libraryBackup'); if (!bk || !bk.items || !bk.items.length) return toast('No backup found');
+  const seen = new Set(library.map(q => q.sql.replace(/\s+/g, ' ').toLowerCase()));
+  const add = bk.items.filter(q => !seen.has(q.sql.replace(/\s+/g, ' ').toLowerCase()));
+  if (!confirm(`Restore backup from ${bk.at}?\n\n${add.length} query(ies) will be added (${bk.items.length - add.length} already in the library).`)) return;
+  library = library.concat(add); saveLib(); renderLib(); toast(add.length + ' query(ies) restored');
+});
+$('#libSearch').addEventListener('input', renderLib);
+$('#libName').addEventListener('change', () => { if (selected >= 0) { library[selected].name = $('#libName').value; saveLib(); renderLib(); } });
+$('#btnLibRun').addEventListener('click', async () => {
+  let sql = $('#libSql').value; const params = store.get('params', {}); let missing = [];
+  $$('#libParams input').forEach(i => { params[i.dataset.p] = i.value; if (!i.value.trim()) missing.push(i.dataset.p);
+    const re = new RegExp('\\{\\{\\s*' + i.dataset.p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\}\\}', 'g');
+    sql = sql.replace(re, () => i.value.replace(/'/g, "''")); });
+  if (missing.length) return toast('Fill in: ' + missing.join(', '));
+  store.set('params', params);
+  const b = $('#btnLibRun'); b.disabled = true;
+  lastLib = await runSql($('#libDb').value, sql, $('#libResult'), $('#libRunInfo'), $('#btnLibStop'));
+  $('#btnLibCsv').disabled = !(lastLib && lastLib.rowCount); b.disabled = false;
+});
+$('#libSql').addEventListener('keydown', e => { if (e.ctrlKey && e.key === 'Enter') $('#btnLibRun').click(); });
+$('#btnLibCopy').addEventListener('click', () => copyText($('#libSql').value));
+$('#btnLibCsv').addEventListener('click', () => lastLib && downloadCsv(lastLib, 'query_result'));
+
+/* ---------------- DEMO data (fictional, used only when the backend is not reachable) ---------------- */
+const Demo = {
+  rows(){
+    const cols = ['PAYLOAD','TIMESTAMP','LOG_POINT','URL','STATUS','ERROR_SOURCE','ERROR_CODE','ERROR_DESC','ESB_STATUS','HOST_ERROR_CODE','HOST_ERROR_DESC','REQREF_NUMBER','ESBREF_NUMBER','TRANREF_NUMBER','SERVICE_NAME','REQUESTER_ID','PROVIDER_ID','MATCH_STATUS'];
+    const base = (ts, lp, url, st, payload, rrn, svc, m) => [payload, ts, lp, url, st, null, null, null, st === '0' ? 'SUCCESS' : null, null, null, rrn, 'ESB' + rrn.slice(-8), null, svc, 'DEMO_CHANNEL', 'CORE_BANKING', m];
+    const req = '{"header":{"requestId":"DEMO-001","channel":"DEMO","rrn":10000000000000000001},"body":{"customerId":"000000","operation":"AccountListEnquiry","filters":[],"extra":"{\\"note\\":\\"embedded json\\"}"}}';
+    const res = '<?xml version="1.0" encoding="UTF-8"?><soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ns="urn:demo"><soapenv:Header/><soapenv:Body><!-- demo response --><ns:AccountListResponse status="0"><ns:Status>0</ns:Status><ns:Accounts><ns:Account type="CURRENT"><ns:Number>XXXX0001</ns:Number><ns:Name>A &amp; B Trading</ns:Name></ns:Account></ns:Accounts><ns:RawData><![CDATA[<Inner><Code>00</Code><Msg>OK</Msg></Inner>]]></ns:RawData><ns:Escaped>&lt;Legacy&gt;&lt;Ref&gt;123&lt;/Ref&gt;&lt;/Legacy&gt;</ns:Escaped></ns:AccountListResponse></soapenv:Body></soapenv:Envelope>';
+    return { columns: cols, rows: [
+      base('2026-12-10 14:57:56.031','ESB ResponseSent','ESB_NODE_01','0',res,'10000000000000000001','AccountListEnquiry','MATCHED'),
+      base('2026-12-10 14:57:56.031','Backend ResponseReceived','',null,res,'10000000000000000001','AccountListEnquiry','MATCHED'),
+      base('2026-12-10 14:57:55.844','Backend Invoke','https://backend.example.local/service',null,req,'10000000000000000001','AccountListEnquiry','MATCHED'),
+      base('2026-12-10 14:57:55.844','ESBRequestReceived','ESB_NODE_01',null,req,'10000000000000000001','AccountListEnquiry','MATCHED'),
+      (() => { const r = base('2026-12-10 14:41:12.207','ESB ResponseSent','ESB_NODE_01','1',null,'10000000000000000002','FundTransfer','NOT MATCHED'); r[5]='BACKEND'; r[6]='ESB-500'; r[7]='java.net.SocketTimeoutException: Read timed out (demo)\n\tat demo.Backend.invoke(Backend.java:42)\n\tat demo.Flow.process(Flow.java:17)'; return r; })()
+    ]};
+  },
+  async handle(path, opts){
+    await new Promise(r => setTimeout(r, 250));
+    if (path === '/databases') return [{ key: 'demo', label: 'DEMO - logs', use: 'logs' }, { key: 'democfg', label: 'DEMO - config', use: 'config' }];
+    if (path === '/cancel') return { cancelled: true };
+    if (path.startsWith('/distinct')) return path.includes('SERVICE_NAME') ? ['AccountListEnquiry', 'FundTransfer'] : path.includes('REQUESTER_ID') ? ['DEMO_CHANNEL'] : ['CORE_BANKING'];
+    const body = JSON.parse(opts.body || '{}'), t = this.rows();
+    if (path === '/logs') {
+      const ix = c => t.columns.indexOf(c);
+      const pass = (vals, c, row) => !vals || !vals.length || vals.includes(row[ix(c)]);
+      t.rows = t.rows.filter(r => pass(body.reqRefs, 'REQREF_NUMBER', r) && pass(body.serviceNames, 'SERVICE_NAME', r) &&
+        pass(body.requesterIds, 'REQUESTER_ID', r) && pass(body.providerIds, 'PROVIDER_ID', r) &&
+        ((body.source && body.source !== 'MERGED') || body.match === 'ALL' || (body.match === 'MATCHED') === (r[ix('MATCH_STATUS')] === 'MATCHED')));
+      if (body.source === 'AUDIT' || body.source === 'DETAIL') {
+        const keep = body.source === 'AUDIT' ? COLSETS.AUDIT.main.concat(['ERROR_DESC'], DETAIL_COLS) : COLSETS.DETAIL.main;
+        const ci = keep.map(c => t.columns.indexOf(c)).filter(i => i >= 0);
+        t.columns = ci.map(i => t.columns[i]); t.rows = t.rows.map(r => ci.map(i => r[i]));
+      }
+      return { ...t, rowCount: t.rows.length, truncated: false, elapsedMs: 42, source: body.source };
+    }
+    if (path === '/sql') {
+      if (!/^\s*(select|with)\b/i.test(body.sql)) throw new Error('Only SELECT / WITH queries are allowed.');
+      return { columns: ['SAMPLE_COLUMN', 'VALUE'], rows: [['demo mode', 'connect the backend to run real SQL']], rowCount: 1, truncated: false, elapsedMs: 5 };
+    }
+    throw new Error('Unknown demo path');
+  }
+};
+
+/* ================= ESB ADMIN (Linux / MQ / ACE over SSH, see EsbAdmin.java) ================= */
+const Adm = { hosts: [], host: '', hostLabel: '', qmgr: '', nodes: [], servers: [], apps: [], hist: [], logs: [] };
+async function adm(path, body, timeoutMs = 150000, method = 'POST'){
+  const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch('/api/admin' + path, { method, signal: ctrl.signal,
+      headers: { 'Content-Type': 'application/json' }, body: method === 'POST' ? JSON.stringify(body || {}) : undefined });
+    const r = await res.json().catch(() => ({ error: 'HTTP ' + res.status }));
+    if (!res.ok || r.error) throw new Error(r.error || ('HTTP ' + res.status));
+    return r;
+  } catch (e) { if (e.name === 'AbortError') throw new Error('No answer after ' + Math.round(timeoutMs / 1000) + ' s'); throw e; }
+  finally { clearTimeout(timer); }
+}
+const sel = () => ({ host: Adm.host, qmgr: Adm.qmgr, node: $('#admNode').value, server: $('#admServer').value, app: $('#admApp').value });
+function stChip(el, status){ el.className = 'st ' + (status || ''); el.textContent = status || '—'; }
+function busy(btn, on, text){ if (!btn) return; if (on) { btn.dataset.t = btn.textContent; btn.textContent = text || 'Working…'; btn.disabled = true; } else { btn.textContent = btn.dataset.t || btn.textContent; btn.disabled = false; } }
+
+function showOut(r, title){
+  const out = $('#admOut'), text = (r.output || '').replace(/\s+$/, '');
+  $('#admOutCmd').textContent = (r.host ? r.host + ' $ ' : '$ ') + (r.command || title || '');
+  $('#admOutInfo').textContent = [r.exitCode != null ? 'exit ' + r.exitCode : '', r.elapsedMs != null ? r.elapsedMs + ' ms' : '', r.truncated ? 'output cut at 5 MB' : ''].filter(Boolean).join(' · ');
+  out.innerHTML = text ? text.split('\n').map(l => {
+    const c = /\b(BIP\d{4}[EW]|AMQ\d{4}[EW]|ERROR|SEVERE|FATAL|failed|failure|Exception|denied|not found|cannot)\b/i.test(l) ? 'bad'
+      : /\b(BIP\d{4}I|AMQ\d{4}I)\b.*\b(success|successfully|running|started|completed)\b|is running|Running\)/i.test(l) ? 'good'
+      : /\b(WARN|WARNING|stopped|Ended)\b/i.test(l) ? 'warn' : '';
+    return c ? `<span class="${c}">${esc(l)}</span>` : esc(l);
+  }).join('\n') : '<span class="hint">(no output)</span>';
+  out.scrollTop = title === 'log' ? out.scrollHeight : 0;
+  Adm.hist.unshift({ r, title, at: new Date().toLocaleTimeString() }); Adm.hist = Adm.hist.slice(0, 20);
+  $('#admHist').innerHTML = '<option value="">History</option>' + Adm.hist.map((h, i) => `<option value="${i}">${esc(h.at + '  ' + (h.r.command || h.title || '').slice(0, 60))}</option>`).join('');
+}
+function showErr(e, what){ $('#admOutCmd').textContent = what || 'Error'; $('#admOutInfo').textContent = ''; $('#admOut').innerHTML = `<span class="bad">${esc(e.message)}</span>`; log('Admin: ' + (what ? what + ': ' : '') + e.message, 'e'); }
+$('#admHist').addEventListener('change', e => { const h = Adm.hist[+e.target.value]; if (h) { const keep = Adm.hist; showOut(h.r, h.title); Adm.hist = keep; Adm.hist.shift(); } e.target.value = ''; });
+$('#admOutCopy').addEventListener('click', () => copyText($('#admOut').innerText));
+
+/* ---- hosts ---- */
+async function admInit(){
+  if (DEMO) { $('#admOut').innerHTML = '<span class="warn">ESB Admin needs the Java server (run.bat). It is not available in demo mode.</span>'; return; }
+  try {
+    Adm.hosts = await adm('/hosts', null, 15000, 'GET');
+    Adm.logs = await adm('/logsources', null, 15000, 'GET');
+  } catch (e) { return showErr(e, 'Loading admin hosts'); }
+  try { const f = await adm('/features', null, 15000, 'GET');
+    const on = f.deploy !== false; $('#admTools button[data-tool=deploy]').hidden = !on;
+    if (!on && store.get('admTool') === 'deploy') showTool('queues'); } catch (e) { /* older server: keep defaults */ }
+  if (!Adm.hosts.length) { $('#admOut').innerHTML = '<span class="warn">No servers configured. Fill in the admin.host.* lines in config\\esb-support.properties and restart run.bat.</span>'; return; }
+  const envs = [...new Set(Adm.hosts.map(h => h.env))];
+  $('#admEnv').innerHTML = envs.map(e => `<option>${esc(e)}</option>`).join('');
+  const last = store.get('admHost'); const lh = Adm.hosts.find(h => h.key === last);
+  if (lh) $('#admEnv').value = lh.env;
+  fillHosts(lh && lh.key);
+  $('#admLogSrc').innerHTML = Adm.logs.map(l => `<option value="${esc(l.key)}">${esc(l.label)}${l.needs.length ? '  (needs ' + l.needs.join(', ').toLowerCase() + ')' : ''}</option>`).join('');
+}
+function fillHosts(keep){
+  const env = $('#admEnv').value;
+  $('#admHost').innerHTML = Adm.hosts.filter(h => h.env === env).map(h => `<option value="${esc(h.key)}">${esc(h.label)}</option>`).join('');
+  if (keep) $('#admHost').value = keep;
+}
+$('#admEnv').addEventListener('change', () => { fillHosts(); admReset(); });
+$('#admHost').addEventListener('change', admReset);
+$('#admDisc').addEventListener('click', async () => {
+  const host = Adm.host || $('#admHost').value; if (!host) return;
+  try { await adm('/disconnect', { host }); } catch (e) { /* already gone */ }
+  log('Admin: disconnected from ' + (Adm.hostLabel || host)); toast('Disconnected');
+  admReset(); $('#admQList').innerHTML = ''; $('#admQProps').innerHTML = ''; $('#admQPreview').innerHTML = '';
+});
+function admReset(){
+  Adm.host = ''; Adm.qmgr = ''; stChip($('#admConn'), ''); $('#admConn').textContent = 'Not connected'; $('#admDisc').disabled = true;
+  $('#admQm').innerHTML = '<option value="">Connect to list (dspmq)</option>'; stChip($('#admQmSt'), ''); Adm.qms = [];
+  ['#admNode', '#admServer', '#admApp'].forEach(s => $(s).innerHTML = ''); ['#admNodeSt', '#admServerSt', '#admAppSt'].forEach(s => stChip($(s), ''));
+  admCtx();
+}
+function admCtx(){
+  const s = sel();
+  $('#admQCtx').textContent = [s.qmgr || 'no queue manager', s.app || 'no application'].join(' · ');
+  $('#admDeployTarget').textContent = s.node && s.server ? s.node + ' / ' + s.server : '—';
+}
+
+/* ---- connect: queue managers + nodes in parallel ---- */
+$('#admLoad').addEventListener('click', async () => {
+  const b = $('#admLoad'); Adm.host = $('#admHost').value; if (!Adm.host) return toast('Select a server');
+  Adm.hostLabel = $('#admHost').selectedOptions[0].textContent; store.set('admHost', Adm.host);
+  busy(b, true, 'Connecting…'); $('#admConn').textContent = 'Connecting…';
+  log('Admin: connecting to ' + Adm.hostLabel);
+  const [q, n] = await Promise.allSettled([loadQmgrs(), loadNodes()]);
+  busy(b, false);
+  if (q.status === 'fulfilled' || n.status === 'fulfilled') { stChip($('#admConn'), 'Running'); $('#admConn').textContent = 'Connected'; $('#admDisc').disabled = false; }
+  else { stChip($('#admConn'), 'Stopped'); $('#admConn').textContent = 'Failed'; }
+});
+async function loadQmgrs(){
+  try {
+    const r = await adm('/qmgrs', { host: Adm.host });
+    if (!r.items.length) showOut(r);
+    Adm.qms = r.items;
+    $('#admQm').innerHTML = r.items.length
+      ? `<option value="">-- select queue manager (${r.items.length}) --</option>` + r.items.map(q =>
+          `<option value="${esc(q.name)}" style="color:${q.status === 'Running' ? '#1d8a4e' : '#c2352b'}">${esc(q.name)}   —   ${esc(q.status)}</option>`).join('')
+      : '<option value="">No queue managers found - see Output</option>';
+    if (r.items.length === 1) pickQmgr(r.items[0].name);
+    else if (Adm.qmgr) pickQmgr(Adm.qmgr);
+    log(`Admin: ${r.items.length} queue manager(s) in ${r.elapsedMs} ms`);
+  } catch (e) { showErr(e, 'dspmq'); throw e; }
+}
+function fillLevel(selId, stId, items, what){
+  const s = $(selId);
+  s.innerHTML = `<option value="">-- select ${what} (${items.length}) --</option>` + items.map(i =>
+    `<option value="${esc(i.name)}" style="color:${i.status === 'Running' ? '#1d8a4e' : i.status === 'Stopped' ? '#c2352b' : '#a45f00'}">${esc(i.name)}   —   ${esc(i.status || '?')}${i.extra && i.extra !== 'Application' ? '  [' + esc(i.extra) + ']' : ''}</option>`).join('');
+  stChip($(stId), '');
+}
+async function loadNodes(){
+  try {
+    const r = await adm('/nodes', { host: Adm.host }); Adm.nodes = r.items;
+    fillLevel('#admNode', '#admNodeSt', r.items, 'integration node'); $('#admServer').innerHTML = ''; $('#admApp').innerHTML = '';
+    if (!r.items.length) showOut(r);
+    log(`Admin: ${r.items.length} integration node(s) in ${r.elapsedMs} ms`);
+  } catch (e) { showErr(e, 'mqsilist'); throw e; }
+}
+// keepServer / keepApp: re-select after a refresh (e.g. after Start/Stop) instead of losing the selection
+async function loadServers(keepServer, keepApp){
+  const s = sel(); $('#admServer').innerHTML = '<option>Loading…</option>'; $('#admApp').innerHTML = '';
+  try {
+    const r = await adm('/servers', s); Adm.servers = r.items; fillLevel('#admServer', '#admServerSt', r.items, 'integration server'); if (!r.items.length) showOut(r);
+    if (keepServer && r.items.some(i => i.name === keepServer)) {
+      $('#admServer').value = keepServer; stChip($('#admServerSt'), statusOf(Adm.servers, keepServer)); admCtx();
+      await loadApps(keepApp);
+    }
+  } catch (e) { $('#admServer').innerHTML = ''; showErr(e, 'mqsilist ' + s.node); }
+}
+async function loadApps(keepApp){
+  const s = sel(); $('#admApp').innerHTML = '<option>Loading…</option>';
+  try {
+    const r = await adm('/apps', s); Adm.apps = r.items; fillLevel('#admApp', '#admAppSt', r.items, 'application'); if (!r.items.length) showOut(r);
+    if (keepApp && r.items.some(i => i.name === keepApp)) { $('#admApp').value = keepApp; stChip($('#admAppSt'), statusOf(Adm.apps, keepApp)); }
+    admCtx();
+  } catch (e) { $('#admApp').innerHTML = ''; showErr(e, 'mqsilist ' + s.node + ' -e ' + s.server); }
+}
+const statusOf = (list, name) => (list.find(i => i.name === name) || {}).status || '';
+function pickQmgr(name){
+  if (!name || !(Adm.qms || []).some(q => q.name === name)) return;
+  Adm.qmgr = name; $('#admQm').value = name;
+  stChip($('#admQmSt'), ((Adm.qms.find(q => q.name === name) || {}).status || '').split(' ')[0]); admCtx();
+}
+$('#admQm').addEventListener('change', e => {
+  Adm.qmgr = e.target.value;
+  stChip($('#admQmSt'), Adm.qmgr ? ((Adm.qms.find(q => q.name === Adm.qmgr) || {}).status || '').split(' ')[0] : ''); admCtx();
+});
+$('#admNode').addEventListener('change', e => {
+  const st = statusOf(Adm.nodes, e.target.value); stChip($('#admNodeSt'), e.target.value ? st : '');
+  pickQmgr((Adm.nodes.find(n => n.name === e.target.value) || {}).extra); // node's own queue manager
+  admCtx();
+  $('#admServer').innerHTML = ''; $('#admApp').innerHTML = ''; stChip($('#admServerSt'), ''); stChip($('#admAppSt'), '');
+  if (!e.target.value) return;
+  if (st && st !== 'Running') { $('#admServer').innerHTML = '<option value="">Node is not running - start it to see servers</option>'; return; }
+  loadServers();
+});
+$('#admServer').addEventListener('change', e => {
+  const st = statusOf(Adm.servers, e.target.value); stChip($('#admServerSt'), e.target.value ? st : ''); admCtx();
+  $('#admApp').innerHTML = ''; stChip($('#admAppSt'), '');
+  if (e.target.value) loadApps();
+});
+$('#admApp').addEventListener('change', e => { stChip($('#admAppSt'), e.target.value ? statusOf(Adm.apps, e.target.value) : ''); admCtx(); $('#admQList').innerHTML = ''; });
+
+/* ---- Details / Start / Stop at each level ---- */
+$$('#tab-admin [data-lvl]').forEach(b => b.addEventListener('click', async () => {
+  const lvl = b.dataset.lvl, op = b.dataset.op, s = sel();
+  const need = { node: ['node'], server: ['node', 'server'], app: ['node', 'server', 'app'] }[lvl];
+  const miss = need.find(k => !s[k]); if (!Adm.host) return toast('Connect to a server first');
+  if (miss) return toast('Select the ' + { node: 'integration node', server: 'integration server', app: 'application' }[miss] + ' first');
+  const name = { node: s.node, server: s.node + ' / ' + s.server, app: s.node + ' / ' + s.server + ' / ' + s.app }[lvl];
+  if (op !== 'detail' && !confirm(`${op.toUpperCase()} ${lvl === 'app' ? 'application' : 'integration ' + lvl}\n\n${name}\n\non ${Adm.hostLabel}?`)) return;
+  busy(b, true, op === 'detail' ? '…' : op === 'start' ? 'Starting…' : 'Stopping…');
+  try {
+    const r = await adm(op === 'detail' ? '/detail' : '/action', { ...s, level: lvl, op }, op === 'detail' ? 150000 : 960000);
+    showOut(r);
+    if (op !== 'detail') { // refresh statuses at that level
+      if (lvl === 'node') {
+        await loadNodes(); $('#admNode').value = s.node; const st = statusOf(Adm.nodes, s.node); stChip($('#admNodeSt'), st);
+        if (st === 'Running') await loadServers(s.server, s.app);
+        else $('#admServer').innerHTML = '<option value="">Node is not running - start it to see servers</option>';
+      }
+      if (lvl === 'server') await loadServers(s.server, s.app);
+      if (lvl === 'app') await loadApps(s.app);
+    }
+  } catch (e) { showErr(e, op + ' ' + name); }
+  finally { busy(b, false); }
+}));
+
+/* ---- Queues ---- */
+function fillQList(map){
+  const names = Object.keys(map).sort();
+  $('#admQList').innerHTML = names.map(n => `<option value="${esc(n)}">${esc(n)}      ← ${esc(map[n].join(' · '))}</option>`).join('');
+  return names.length;
+}
+$('#admFindQ').addEventListener('click', async () => { showTool('queues');
+  const s = sel(), b = $('#admFindQ'); if (!s.app) return toast('Select an application first');
+  busy(b, true, 'Searching…');
+  // both searches at the same time: queue names inside the flow files, and queues on the QM containing the app name
+  const [f, q] = await Promise.allSettled([adm('/flowqueues', s), s.qmgr ? adm('/qmqueues', s) : Promise.reject(new Error('no queue manager selected'))]);
+  const map = {};
+  if (f.status === 'fulfilled') f.value.items.forEach(i => (map[i.name] = map[i.name] || []).push(...i.files));
+  if (q.status === 'fulfilled') q.value.items.forEach(i => (map[i.name] = map[i.name] || []).push('on ' + s.qmgr + ' (' + i.type + ')'));
+  const n = fillQList(map);
+  Adm.flowFound = { app: s.app, map };
+  const parts = [f.status === 'fulfilled' ? f.value.items.length + ' from flow files' : 'flow files: ' + f.reason.message,
+                 q.status === 'fulfilled' ? q.value.items.length + ' on ' + s.qmgr + ' matching ' + q.value.pattern : 'queue manager: ' + q.reason.message];
+  showOut({ command: 'Find queues for ' + s.app, host: Adm.hostLabel, output: parts.join('\n') + '\n\n' + (f.status === 'fulfilled' ? f.value.output : '') });
+  toast(n + ' queue(s) found'); log('Admin: ' + parts.join(' · '));
+  busy(b, false);
+});
+$('#admQList').addEventListener('change', e => { $('#admQName').value = e.target.value; });
+$('#admQList').addEventListener('dblclick', () => $('#admQDetail').click());
+$('#admQName').addEventListener('keydown', e => { if (e.key === 'Enter') $('#admQDetail').click(); });
+$('#admQDetail').addEventListener('click', async () => {
+  const q = $('#admQName').value.trim() || $('#admQList').value, b = $('#admQDetail');
+  if (!Adm.qmgr) return toast('Select a queue manager first'); if (!q) return toast('Select or type a queue name');
+  if (q.includes('*')) { // pattern: list matching queues on the queue manager
+    busy(b, true, 'Searching…');
+    try { const r = await adm('/qmqueues', { host: Adm.host, qmgr: Adm.qmgr, pattern: q }); showOut(r);
+      const map = {}; r.items.forEach(i => map[i.name] = ['on ' + Adm.qmgr + ' (' + i.type + ')']); toast(fillQList(map) + ' queue(s) match'); }
+    catch (e) { showErr(e, 'Queue search'); } finally { busy(b, false); }
+    return;
+  }
+  busy(b, true, 'Loading…');
+  try {
+    const r = await adm('/queue', { host: Adm.host, qmgr: Adm.qmgr, queue: q });
+    showOut(r);
+    const p = r.properties || {}, keyF = ['QUEUE', 'TYPE', 'CURDEPTH', 'MAXDEPTH', 'IPPROCS', 'OPPROCS', 'GET', 'PUT', 'DESCR', 'BOQNAME', 'BOTHRESH', 'TARGET', 'RNAME', 'RQMNAME', 'XMITQ', 'LGETDATE', 'LGETTIME', 'LPUTDATE', 'LPUTTIME', 'UNCOM'];
+    const keys = keyF.filter(k => k in p).concat(Object.keys(p).filter(k => !keyF.includes(k)));
+    $('#admQProps').innerHTML = r.exists
+      ? `<div class="props">${keys.map(k => `<div class="${keyF.includes(k) ? 'key' : ''}"><b>${esc(k)}</b> ${esc(p[k])}</div>`).join('')}</div>`
+      : `<p class="err">Queue ${esc(q)} was not found on ${esc(Adm.qmgr)}.</p>`;
+  } catch (e) { showErr(e, 'Queue details'); } finally { busy(b, false); }
+});
+// Step 1: confirm (and edit) the queue names. Step 2: show the script. Step 3: create.
+function proposeNames(app, serverDefault){
+  const f = Adm.flowFound && Adm.flowFound.app === app ? Adm.flowFound.map : null;
+  if (f) { // a .REQ queue used by the application's main message flow -> exact name + its .RES pair
+    const req = Object.keys(f).find(q => /\.REQ$/i.test(q) && f[q].some(src => /\.(msgflow|cmf)$/i.test(src)));
+    if (req) return { names: [req, req.replace(/\.REQ$/i, '.RES')], from: 'message flow' };
+  }
+  return { names: serverDefault, from: 'application name (config admin.queue.names)' };
+}
+$('#admQCreate').addEventListener('click', async () => {
+  const s = sel(), b = $('#admQCreate');
+  if (!Adm.qmgr) return toast('Select a queue manager first'); if (!s.app) return toast('Select an application first');
+  busy(b, true, 'Preparing…');
+  try {
+    if (!(Adm.flowFound && Adm.flowFound.app === s.app)) { // read the app's main flow once, to propose its real queue names
+      try { const f = await adm('/flowqueues', s); const map = {}; f.items.forEach(i => map[i.name] = i.files); Adm.flowFound = { app: s.app, map }; }
+      catch (e) { /* no flow found - fall back to the name built from the application */ }
+    }
+    const def = await adm('/queues/preview', s);
+    const p = proposeNames(s.app, def.queues.map(q => q.name));
+    const box = $('#admQPreview');
+    box.innerHTML = `<div class="preview">
+      <b>Step 1 - confirm the queue names to create on ${esc(Adm.qmgr)}</b>
+      <p class="hint" style="margin:4px 0 8px">Proposed from the ${esc(p.from)}. Edit if needed.</p>
+      ${p.names.map(n => `<input type="text" class="qn" value="${esc(n)}" style="font-family:var(--mono);margin-bottom:6px">`).join('')}
+      <div class="row" style="margin-top:6px"><button class="btn green sm" id="admQConfirm">Confirm names</button><button class="btn ghost sm" id="admQCancel">Cancel</button></div></div>`;
+    $('#admQCancel').onclick = () => box.innerHTML = '';
+    $('#admQConfirm').onclick = async () => {
+      const names = $$('#admQPreview .qn').map(i => i.value.trim().toUpperCase()).filter(Boolean);
+      if (!names.length) return toast('Enter at least one queue name');
+      const bad = names.find(n => !/^[A-Z0-9._\/%]{1,48}$/.test(n));
+      if (bad) return toast('Not a valid MQ queue name (max 48 chars): ' + bad);
+      const c = $('#admQConfirm'); busy(c, true, 'Checking…');
+      try {
+        const r = await adm('/queues/preview', { ...s, queues: names });
+        const anyExists = r.queues.some(q => q.exists);
+        box.innerHTML = `<div class="preview">
+          <b>Step 2 - create on ${esc(Adm.qmgr)} (${esc(Adm.hostLabel)})</b>
+          <ul>${r.queues.map(q => `<li><code>${esc(q.name)}</code> ${q.exists ? '<span class="st Starting">already exists</span>' : '<span class="st Running">new</span>'}</li>`).join('')}</ul>
+          <div class="sec">Script that will run</div><pre>${esc(r.script)}</pre>
+          ${anyExists ? '<label style="margin-top:8px;color:var(--bad)"><input type="checkbox" id="admQReplace"> Also REPLACE the existing queue(s) - this resets their attributes</label>' : ''}
+          <div class="row" style="margin-top:8px"><button class="btn green sm" id="admQGo">Create queues</button><button class="btn ghost sm" id="admQBack">Back</button><button class="btn ghost sm" id="admQCancel2">Cancel</button></div></div>`;
+        $('#admQCancel2').onclick = () => box.innerHTML = '';
+        $('#admQBack').onclick = () => $('#admQCreate').click();
+        $('#admQGo').onclick = async () => {
+          const replace = !!($('#admQReplace') && $('#admQReplace').checked);
+          if (!confirm(`Create ${names.length} queue(s) on ${Adm.qmgr}?\n\n${names.join('\n')}${replace ? '\n\nExisting queues will be REPLACED.' : ''}`)) return;
+          const g = $('#admQGo'); busy(g, true, 'Creating…');
+          try { const res = await adm('/queues/create', { ...s, queues: names, replaceExisting: replace }); showOut(res); box.innerHTML = ''; toast('Done - check Output'); }
+          catch (e) { showErr(e, 'Create queues'); busy(g, false); }
+        };
+      } catch (e) { showErr(e, 'Create queues'); busy(c, false); }
+    };
+  } catch (e) { showErr(e, 'Create queues'); } finally { busy(b, false); }
+});
+
+/* ---- Deploy ---- */
+$('#admDeploy').addEventListener('click', async () => {
+  const s = sel(), f = $('#admBar').files[0], b = $('#admDeploy'), info = $('#admDeployInfo');
+  if (!s.node || !s.server) return toast('Select the integration node and server first');
+  if (!f) return toast('Choose a .bar file'); if (!/\.bar$/i.test(f.name)) return toast('Only .bar files');
+  if (!confirm(`DEPLOY\n\n${f.name}  (${(f.size / 1024).toFixed(0)} KB)\n\nto ${s.node} / ${s.server}\non ${Adm.hostLabel}?`)) return;
+  busy(b, true, 'Uploading…'); info.textContent = '';
+  try {
+    const ctrl = new AbortController(); setTimeout(() => ctrl.abort(), 600000);
+    const res = await fetch(`/api/admin/upload?host=${encodeURIComponent(Adm.host)}&name=${encodeURIComponent(f.name)}`, { method: 'POST', body: f, signal: ctrl.signal });
+    const up = await res.json(); if (!res.ok || up.error) throw new Error(up.error || 'Upload failed');
+    info.textContent = 'Uploaded to ' + up.file + ' - deploying…'; b.textContent = 'Deploying…';
+    const r = await adm('/deploy', { ...s, file: up.file }, 960000);
+    showOut(r); info.textContent = r.exitCode === 0 ? 'Deploy finished (exit 0)' : 'Deploy ended with exit ' + r.exitCode + ' - see Output';
+    loadApps(s.app);
+  } catch (e) { showErr(e, 'Deploy'); info.textContent = ''; } finally { busy(b, false); }
+});
+
+/* ---- Logs ---- */
+$('#admLogGo').addEventListener('click', async () => {
+  const src = Adm.logs.find(l => l.key === $('#admLogSrc').value), s = sel(), b = $('#admLogGo');
+  if (!Adm.host) return toast('Connect to a server first'); if (!src) return;
+  const missing = src.needs.filter(n => !({ QMGR: s.qmgr, NODE: s.node, SERVER: s.server })[n]);
+  if (missing.length) return toast('Select ' + missing.join(', ').toLowerCase() + ' first');
+  busy(b, true, 'Reading…');
+  try { const r = await adm('/logs', { ...s, source: src.key, lines: +$('#admLogLines').value || 300, filter: $('#admLogFilter').value }); showOut(r, 'log'); }
+  catch (e) { showErr(e, 'Log'); } finally { busy(b, false); }
+});
+$('#admLogFilter').addEventListener('keydown', e => { if (e.key === 'Enter') $('#admLogGo').click(); });
+
+/* ---- Free command ---- */
+$('#admRun').addEventListener('click', async () => {
+  const cmd = $('#admCmd').value.trim(), b = $('#admRun');
+  if (!Adm.host) return toast('Connect to a server first'); if (!cmd) return toast('Enter a command');
+  busy(b, true, 'Running…');
+  try {
+    let r = await adm('/exec', { host: Adm.host, command: cmd });
+    if (r.needConfirm) {
+      if (!confirm(`This command can change things on ${Adm.hostLabel}:\n\n${cmd}\n\nRun it?`)) return;
+      r = await adm('/exec', { host: Adm.host, command: cmd, confirmed: true });
+    }
+    showOut(r);
+  } catch (e) { showErr(e, cmd); } finally { busy(b, false); }
+});
+$('#admCmd').addEventListener('keydown', e => { if (e.ctrlKey && e.key === 'Enter') $('#admRun').click(); });
+
+/* ---------------- Disconnect DB + idle auto-disconnect (DB and Linux servers) ---------------- */
+$('#btnDbDisc').addEventListener('click', async () => {
+  if (DEMO) return toast('Demo mode - no database connection');
+  try { const r = await api('/disconnect', { method: 'POST', body: '{}' }); prevDb = {};
+    log(`Database disconnected (${r.closed} connection(s) closed). The next query reconnects automatically.`); toast('Database disconnected'); }
+  catch (e) { log('Disconnect DB failed: ' + e.message, 'e'); }
+});
+let prevDb = {};
+async function pollStatus(){
+  if (DEMO) return;
+  try {
+    const st = await api('/status');
+    // database: connections were open and are now closed without the button -> idle timeout
+    Object.entries(st.db || {}).forEach(([k, n]) => {
+      if (prevDb[k] > 0 && n === 0) log(`Database "${k}" disconnected after ${st.idleMinutes} min without use. The next query reconnects automatically.`, 'w');
+    });
+    prevDb = st.db || {};
+    // Linux server: page shows Connected but the server closed the session -> idle timeout
+    if (Adm.host && $('#admConn').textContent === 'Connected' && st.ssh && st.ssh[Adm.host] === false) {
+      const label = Adm.hostLabel; admReset();
+      $('#admConn').textContent = 'Disconnected (idle)';
+      log(`ESB Admin: ${label} disconnected after ${st.sshIdleMinutes} min without use. Click Connect & Load to continue.`, 'w');
+      toast('Server disconnected after ' + st.sshIdleMinutes + ' min idle');
+    }
+  } catch (e) { /* server restarting or stopped - ignore */ }
+}
+setInterval(pollStatus, 60000);
+
+/* ---------------- compact layout helpers ---------------- */
+function showTool(t){
+  $$('#admTools button').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
+  $$('#tab-admin .tool').forEach(p => p.hidden = p.dataset.tool !== t);
+  store.set('admTool', t);
+}
+$$('#admTools button').forEach(b => b.addEventListener('click', () => showTool(b.dataset.tool)));
+showTool(store.get('admTool', 'queues'));
+// collapsible sections remember open / closed
+$$('details.fold').forEach(d => {
+  const saved = store.get('fold.' + d.id);
+  if (saved != null) d.open = saved;
+  d.addEventListener('toggle', () => store.set('fold.' + d.id, d.open));
+});
+if (!library.length) $('#foldLoad').open = true; // nothing loaded yet -> show the load box
+// errors always visible: open Activity when an error is logged
+const _log = log; log = (m, c) => { _log(m, c); if (c === 'e') $('#foldAct').open = true; };
+
+/* ---------------- start ---------------- */
+renderLib();
+log('ESB Support page loaded.');
+loadDatabases().then(() => { admInit(); pollStatus(); });
+})();
+</script>
+</body>
+</html>
