@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ESB Admin</title>
+<style>
+  :root{
+    --bg:#f3f5f8; --card:#fff; --ink:#1d2433; --muted:#667085; --line:#e3e7ee;
+    --brand:#1f5fa8; --brand-2:#174a84; --ok:#1d8a4e; --ok-bg:#e7f6ee; --bad:#c2352b; --bad-bg:#fdecea;
+    --warn:#a45f00; --console:#16202c; --mono:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI",system-ui,-apple-system,sans-serif}
+  header{background:#0f2b4c;color:#fff;padding:12px 24px;display:flex;align-items:center;gap:16px}
+  header h1{font-size:18px;margin:0;font-weight:600;letter-spacing:.2px}
+  header .sp{flex:1}
+  .pill{font-size:12px;padding:3px 10px;border-radius:99px;background:rgba(255,255,255,.12)}
+  .pill.demo{background:#f0b429;color:#2b1d00}
+  .hdrbtn{border:1px solid rgba(255,255,255,.35);background:transparent;color:#fff;border-radius:6px;padding:4px 12px;font:600 12px "Segoe UI",sans-serif;cursor:pointer}
+  .hdrbtn:hover{background:rgba(255,255,255,.12)}.hdrbtn:disabled{opacity:.4;cursor:default}
+  .tabs{display:flex;gap:4px;padding:0 24px;background:#0f2b4c}
+  .tab{border:0;background:transparent;color:#c9d6e6;padding:10px 18px;font:inherit;cursor:pointer;border-radius:8px 8px 0 0}
+  .tab.active{background:var(--bg);color:var(--ink);font-weight:600}
+  main{padding:20px 24px;max-width:1800px;margin:0 auto}
+  .panel{display:none}.panel.active{display:block}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+  .card h2{font-size:14px;margin:0 0 12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.5px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+  label{display:block;font-size:12px;font-weight:600;color:var(--muted);margin-bottom:4px}
+  select,input[type=text],input[type=number],textarea{width:100%;padding:8px 10px;border:1px solid #cfd6e0;border-radius:6px;font:inherit;background:#fff;color:inherit}
+  textarea{font-family:var(--mono);font-size:13px;resize:vertical}
+  select:focus,input:focus,textarea:focus{outline:2px solid #9cc0ec;border-color:var(--brand)}
+  .btn{border:0;border-radius:6px;padding:8px 16px;font:inherit;font-weight:600;cursor:pointer;background:var(--brand);color:#fff}
+  .btn:hover{background:var(--brand-2)} .btn:disabled{opacity:.55;cursor:wait}
+  .btn.ghost{background:#eef2f7;color:var(--ink)} .btn.ghost:hover{background:#e1e7ef}
+  .btn.green{background:var(--ok)} .btn.sm{padding:4px 10px;font-size:12px}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .hint{font-size:12px;color:var(--muted)}
+  /* multi-value chip input */
+  .chips{display:flex;flex-wrap:wrap;gap:4px;align-items:center;min-height:38px;padding:4px 6px;border:1px solid #cfd6e0;border-radius:6px;background:#fff;cursor:text}
+  .chips:focus-within{outline:2px solid #9cc0ec;border-color:var(--brand)}
+  .chip{display:inline-flex;align-items:center;gap:4px;background:#e8f0fb;color:#173f6e;border-radius:4px;padding:2px 6px;font-size:12px;font-family:var(--mono);max-width:100%}
+  .chip b{cursor:pointer;font-weight:700;color:#5b7698}
+  .chips input{border:0;outline:0;flex:1;min-width:90px;padding:4px;font:inherit}
+  /* stats */
+  .stats{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+  .stat{background:#f7f9fc;border:1px solid var(--line);border-radius:8px;padding:8px 14px;min-width:120px}
+  .stat .v{font-size:20px;font-weight:700}.stat .k{font-size:11px;color:var(--muted);text-transform:uppercase}
+  .stat.ok .v{color:var(--ok)}.stat.bad .v{color:var(--bad)}
+  /* tables */
+  .tbl-wrap{overflow:auto;max-height:65vh;border:1px solid var(--line);border-radius:8px}
+  table{border-collapse:collapse;width:100%;font-size:13px}
+  th{position:sticky;top:0;background:#f0f3f8;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap;font-weight:600;z-index:1}
+  td{padding:7px 10px;border-bottom:1px solid #eef1f5;vertical-align:top;max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  tr:hover td{background:#fafcff}
+  td.mono{font-family:var(--mono);font-size:12px}
+  tr.detail td{white-space:normal;background:#fbfcfe;max-width:none}
+  pre{margin:0;font-family:var(--mono);font-size:12px;white-space:pre-wrap;word-break:break-all;max-height:420px;overflow:auto;background:#0f1722;color:#d7e3f2;padding:12px;border-radius:6px}
+  .tag{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700}
+  .tag.ok{background:var(--ok-bg);color:var(--ok)}.tag.bad{background:var(--bad-bg);color:var(--bad)}
+  .err{color:var(--bad);font-weight:600}
+  /* message viewer (SoapUI-style) */
+  .viewer{border:1px solid #1f2a3a;border-radius:8px;overflow:hidden;margin-bottom:6px}
+  .viewer.err{border-color:#7a2a26}
+  .vbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;background:#1a2433;padding:6px 8px}
+  .viewer.err .vbar{background:#3a1416}
+  .vbar button{border:0;border-radius:5px;padding:4px 10px;font:600 12px "Segoe UI",sans-serif;cursor:pointer;background:#2c3a4f;color:#d7e3f2}
+  .vbar button:hover{background:#3a4b66}.vbar button.on{background:#1f5fa8;color:#fff}
+  .vbar button:disabled{opacity:.4;cursor:default}
+  .vbar label{display:flex;gap:4px;align-items:center;color:#9fb0c6;font-size:12px;margin:0;font-weight:400}
+  .vbar .vinfo{margin-left:auto;color:#9fb0c6;font-size:11px;font-family:var(--mono)}
+  .vbar .verr{color:#ff9b93;font-size:12px;font-weight:600;width:100%}
+  .vbody{background:#0f1722;color:#d7e3f2;font-family:var(--mono);font-size:12px;line-height:1.5;max-height:520px;overflow:auto;padding:8px 0}
+  .viewer.err .vbody{background:#1d0b0d;color:#ffd6d3}
+  .vl{display:flex;white-space:pre}.vbody.wrap .vl{white-space:pre-wrap;word-break:break-all}
+  .vl .no{flex:0 0 auto;width:44px;text-align:right;padding-right:10px;color:#4f607a;user-select:none}
+  .vbody.nonum .vl .no{display:none}
+  .vl .cd{flex:1;padding-right:12px}
+  .vl.in{background:rgba(240,180,41,.08)}.vl.in .no{color:#a07a1c}
+  .x-tag{color:#7cb7ff}.x-an{color:#d6a4ff}.x-av{color:#a8e6a1}.x-cd{color:#f0b429}.x-cm{color:#6f8299;font-style:italic}
+  .x-pi{color:#8a9bb3}.x-hd{color:#8a9bb3}.x-k{color:#d6a4ff}.x-s{color:#a8e6a1}.x-n{color:#ffb86b}.x-l{color:#7cb7ff}.x-p{color:#9fb0c6}
+  .sec{font-size:12px;font-weight:700;color:var(--muted);margin:10px 0 4px;text-transform:uppercase;letter-spacing:.4px}
+  .sec.bad{color:var(--bad)}
+  .errdot{display:inline-block;background:var(--bad-bg);color:var(--bad);font-size:11px;font-weight:700;border-radius:99px;padding:1px 7px;margin-left:4px}
+  .kv{display:grid;grid-template-columns:160px 1fr;gap:4px 12px;font-size:12px;margin-bottom:10px}
+  .kv div:nth-child(odd){color:var(--muted);font-weight:600}
+  /* console */
+  .console{background:var(--console);color:#7ee0a1;font-family:var(--mono);font-size:12px;padding:10px 12px;border-radius:8px;height:120px;overflow:auto;white-space:pre-wrap}
+  .console .e{color:#ff8a80}.console .w{color:#ffd479}
+  /* query library */
+  .lib{display:grid;grid-template-columns:340px 1fr;gap:16px}
+  @media (max-width:900px){.lib{grid-template-columns:1fr}}
+  .qlist{max-height:60vh;overflow:auto;border:1px solid var(--line);border-radius:8px}
+  .qitem{padding:9px 12px;border-bottom:1px solid #eef1f5;cursor:pointer}
+  .qitem:hover{background:#f5f8fc}.qitem.sel{background:#e8f0fb;border-left:3px solid var(--brand)}
+  .qitem .n{font-weight:600;font-size:13px}.qitem .s{font-family:var(--mono);font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .params{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin:8px 0}
+  /* ESB Admin */
+  .adm-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+  .adm-grid>.card{margin:0}
+  @media (max-width:1000px){.adm-grid{grid-template-columns:1fr}}
+  .lvl{margin-bottom:12px}.lvl .row{flex-wrap:nowrap}.lvl select{flex:1;min-width:0}
+  .st{display:inline-block;min-width:74px;text-align:center;padding:3px 8px;border-radius:99px;font-size:11px;font-weight:700;background:#eef2f7;color:var(--muted)}
+  .st.Running{background:var(--ok-bg);color:var(--ok)}.st.Stopped,.st.Ended{background:var(--bad-bg);color:var(--bad)}
+  .st.Starting,.st.Stopping,.st.Quiescing,.st.Deployed{background:#fff4dc;color:var(--warn)}
+  .btn.red{background:var(--bad)}.btn.red:disabled{background:#e6b3af;cursor:default}.btn.red:hover{background:#a12a22}.btn.teal{background:#13807a}.btn.teal:hover{background:#0e6863}
+  .qmchips{display:flex;flex-wrap:wrap;gap:8px}
+  .qmchip{border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer;background:#f7f9fc;display:flex;gap:8px;align-items:center;font-family:var(--mono);font-size:12px}
+  .qmchip.sel{border-color:var(--brand);background:#e8f0fb}
+  .outhead{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+  .outhead code{font-family:var(--mono);font-size:12px;background:#eef2f7;padding:3px 8px;border-radius:5px;word-break:break-all}
+  .admout{background:var(--console);color:#d7e3f2;font-family:var(--mono);font-size:12px;line-height:1.5;padding:10px 12px;border-radius:8px;max-height:560px;overflow:auto;white-space:pre-wrap;word-break:break-word;min-height:80px}
+  .admout .bad{color:#ff8a80}.admout .good{color:#7ee0a1}.admout .warn{color:#ffd479}
+  .props{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:4px 16px;font-family:var(--mono);font-size:12px;margin-top:10px;max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:10px}
+  .props div b{color:var(--muted);font-weight:600}.props .key{background:#fff8e6}
+  .preview{border:2px solid #f0b429;background:#fffbf0;border-radius:8px;padding:12px;margin-top:10px}
+  .preview pre{max-height:220px}
+  .toast{position:fixed;right:20px;bottom:20px;background:#1d2433;color:#fff;padding:10px 16px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
+  .toast.show{opacity:1}
+
+  /* ---------- compact layout ---------- */
+  header{padding:8px 18px}header h1{font-size:16px}
+  .tabs{padding:0 18px}.tab{padding:7px 16px}
+  main{padding:12px 18px}
+  .card{padding:12px 14px;margin-bottom:12px;border-radius:8px}
+  .card h2{margin:0 0 8px;font-size:12px}
+  label{margin-bottom:3px;font-size:11.5px}
+  select,input[type=text],input[type=number],textarea{padding:6px 9px}
+  .btn{padding:6px 14px}.btn.sm{padding:4px 10px}
+  .chips{min-height:34px;padding:3px 5px}
+  .fgrid{display:grid;grid-template-columns:1.6fr 1.4fr .55fr 1.3fr .65fr;gap:10px}
+  .fgrid4{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:8px}
+  @media (max-width:1000px){.fgrid,.fgrid4{grid-template-columns:1fr 1fr}}
+  .vsep{width:1px;height:24px;background:var(--line);margin:0 2px}
+  .mini{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;white-space:nowrap}
+  .stats{margin-bottom:8px}.stat{padding:5px 12px;min-width:100px}.stat .v{font-size:17px}
+  .tbl-wrap.tall{max-height:calc(100vh - 330px);min-height:220px}
+  th.ck,td.ck{width:28px;text-align:center;padding-left:6px;padding-right:4px}
+  details.fold>summary{cursor:pointer;font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;list-style:none;display:flex;align-items:center;gap:6px}
+  details.fold>summary::before{content:'▸';font-size:12px}details.fold[open]>summary::before{content:'▾'}
+  details.fold>summary::-webkit-details-marker{display:none}
+  .console{height:110px}
+  .lib{grid-template-columns:300px 1fr;gap:12px}.qlist{max-height:calc(100vh - 290px)}
+  .qitem{padding:7px 10px}
+  /* ESB Admin */
+  .lvls{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  @media (max-width:1000px){.lvls{grid-template-columns:1fr}}
+  .lvls .lvl{margin:0}.lvls .row{flex-wrap:nowrap}.lvls select{flex:1;min-width:0}.lvls .btns{margin-top:6px}
+  .qmchips{gap:6px;flex:1}.qmchip{padding:3px 8px}
+  .adm-main{display:grid;grid-template-columns:minmax(360px,5fr) 7fr;gap:12px;align-items:start}
+  @media (max-width:1000px){.adm-main{grid-template-columns:1fr}}
+  .adm-main>.card{margin:0}
+  .seg{display:flex;gap:2px;background:#eef2f7;border-radius:8px;padding:3px;margin-bottom:10px}
+  .seg button{flex:1;border:0;background:transparent;padding:6px 8px;border-radius:6px;font:600 12.5px "Segoe UI",sans-serif;color:var(--muted);cursor:pointer}
+  .seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+  .tools .props{max-height:calc(100vh - 600px);min-height:110px}
+  .outcard .outhead{margin-bottom:6px;flex-wrap:nowrap}.outcard .outhead code{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1 1 0}.outcard .outhead .hint{white-space:nowrap}
+  .admout{height:calc(100vh - 330px);min-height:260px;max-height:none}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>ESB Admin</h1>
+  <span class="sp"></span>
+  <span id="modePill" class="pill">Connecting…</span>
+</header>
+
+<main>
+<!-- ============================== TAB 3: ESB ADMIN ============================== -->
+<section id="tab-admin" class="panel active">
+  <div class="card">
+    <div class="row">
+      <select id="admEnv" style="width:110px" title="Environment"></select>
+      <select id="admHost" style="width:220px" title="Server"></select>
+      <button class="btn green" id="admLoad">Connect &amp; Load</button>
+      <button class="btn red" id="admDisc" disabled>Disconnect</button>
+      <span class="st" id="admConn">Not connected</span>
+      <span class="vsep"></span>
+      <span class="mini">Queue manager</span>
+      <select id="admQm" style="width:280px" title="Queue manager used for Queues and Logs"><option value="">Connect to list (dspmq)</option></select>
+      <span class="st" id="admQmSt">—</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="lvls">
+      <div class="lvl"><label>Integration node</label>
+        <div class="row"><select id="admNode"></select><span class="st" id="admNodeSt">—</span></div>
+        <div class="row btns"><button class="btn teal sm" data-lvl="node" data-op="detail">Details</button><button class="btn sm" data-lvl="node" data-op="start">Start</button><button class="btn red sm" data-lvl="node" data-op="stop">Stop</button></div></div>
+      <div class="lvl"><label>Integration server</label>
+        <div class="row"><select id="admServer"></select><span class="st" id="admServerSt">—</span></div>
+        <div class="row btns"><button class="btn teal sm" data-lvl="server" data-op="detail">Details</button><button class="btn sm" data-lvl="server" data-op="start">Start</button><button class="btn red sm" data-lvl="server" data-op="stop">Stop</button></div></div>
+      <div class="lvl"><label>Application</label>
+        <div class="row"><select id="admApp"></select><span class="st" id="admAppSt">—</span></div>
+        <div class="row btns"><button class="btn teal sm" data-lvl="app" data-op="detail">Details</button><button class="btn sm" data-lvl="app" data-op="start">Start</button><button class="btn red sm" data-lvl="app" data-op="stop">Stop</button></div></div>
+    </div>
+  </div>
+
+  <div class="adm-main">
+    <div class="card tools">
+      <div class="seg" id="admTools">
+        <button data-tool="queues" class="on">Queues</button><button data-tool="deploy">Deploy</button><button data-tool="logs">Logs</button><button data-tool="cmd">Command</button>
+      </div>
+
+      <div class="tool" data-tool="queues">
+        <p class="hint" style="margin:0 0 8px">Queue manager · application: <b id="admQCtx">—</b></p>
+        <div class="row"><button class="btn teal sm" id="admFindQ">Find application queues</button>
+          <button class="btn sm" id="admQCreate">Create REQ / RES queues</button></div>
+        <select id="admQList" size="6" style="margin-top:8px;font-family:var(--mono);font-size:12px"></select>
+        <div class="row" style="margin-top:6px;flex-wrap:nowrap">
+          <input type="text" id="admQName" placeholder="…or a queue name, or a pattern like *XCHNGRATE*" style="flex:1;font-family:var(--mono)">
+          <button class="btn teal sm" id="admQDetail">Queue details</button></div>
+        <div id="admQProps"></div>
+        <div id="admQPreview"></div>
+      </div>
+
+      <div class="tool" data-tool="deploy" hidden>
+        <p class="hint" style="margin:0 0 8px">Deploys to the node and server selected above. Target: <b id="admDeployTarget">—</b></p>
+        <input type="file" id="admBar" accept=".bar">
+        <div class="row" style="margin-top:8px"><button class="btn green sm" id="admDeploy">Upload &amp; Deploy</button><span class="hint" id="admDeployInfo"></span></div>
+      </div>
+
+      <div class="tool" data-tool="logs" hidden>
+        <label>Log</label><select id="admLogSrc"></select>
+        <div class="grid" style="grid-template-columns:100px 1fr;margin-top:8px">
+          <div><label>Last lines</label><input type="number" id="admLogLines" value="300" min="10" max="20000"></div>
+          <div><label>Filter (optional)</label><input type="text" id="admLogFilter" placeholder="e.g. BIP2230E, node name, RRN"></div>
+        </div>
+        <div class="row" style="margin-top:8px"><button class="btn sm" id="admLogGo">Show log</button></div>
+      </div>
+
+      <div class="tool" data-tool="cmd" hidden>
+        <textarea id="admCmd" rows="3" placeholder="Any Linux command, e.g.  mqsilist -r   or   df -h /var/mqsi"></textarea>
+        <div class="row" style="margin-top:8px"><button class="btn sm" id="admRun">Run command</button><span class="hint">Ctrl+Enter · risky commands ask first</span></div>
+      </div>
+    </div>
+
+    <div class="card outcard">
+      <div class="outhead"><span class="mini">Output</span><code id="admOutCmd">—</code>
+        <span class="hint" id="admOutInfo"></span>
+        <select id="admHist" style="width:auto;max-width:200px;padding:3px 6px;font-size:12px"><option value="">History</option></select>
+        <button class="btn ghost sm" id="admOutCopy">Copy</button></div>
+      <div class="admout" id="admOut">Select an environment and server, then Connect &amp; Load.</div>
+    </div>
+  </div>
+</section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+'use strict';
+const API = '/api/esb';
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const esc = v => v == null ? '' : String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {
+  get(k, d){ try { const v = localStorage.getItem('esbSupport.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v){ try { localStorage.setItem('esbSupport.' + k, JSON.stringify(v)); } catch {} }
+};
+const DEMO = false; // the admin page always needs the Java server
+
+/* ---------------- console + toast ---------------- */
+function log(msg, cls){
+  const c = $('#console'), t = new Date().toLocaleTimeString();
+  const line = document.createElement('div'); if (cls) line.className = cls;
+  line.textContent = `[${t}] ${msg}`; c.appendChild(line); c.scrollTop = c.scrollHeight;
+}
+let toastTimer;
+function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 1800); }
+async function copyText(text){
+  try { await navigator.clipboard.writeText(text); }
+  catch { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+  toast('Copied');
+}
+
+/* no Activity panel on this page: messages go to the browser console (F12), important ones also show as toasts */
+function log(msg, cls){ (cls === 'e' ? console.error : console.log)('[ESB Admin] ' + msg); }
+
+/* ================= ESB ADMIN (Linux / MQ / ACE over SSH, see EsbAdmin.java) ================= */
+const Adm = { hosts: [], host: '', hostLabel: '', qmgr: '', nodes: [], servers: [], apps: [], hist: [], logs: [] };
+async function adm(path, body, timeoutMs = 150000, method = 'POST'){
+  const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch('/api/admin' + path, { method, signal: ctrl.signal,
+      headers: { 'Content-Type': 'application/json' }, body: method === 'POST' ? JSON.stringify(body || {}) : undefined });
+    const r = await res.json().catch(() => ({ error: 'HTTP ' + res.status }));
+    if (!res.ok || r.error) throw new Error(r.error || ('HTTP ' + res.status));
+    return r;
+  } catch (e) { if (e.name === 'AbortError') throw new Error('No answer after ' + Math.round(timeoutMs / 1000) + ' s'); throw e; }
+  finally { clearTimeout(timer); }
+}
+const sel = () => ({ host: Adm.host, qmgr: Adm.qmgr, node: $('#admNode').value, server: $('#admServer').value, app: $('#admApp').value });
+function stChip(el, status){ el.className = 'st ' + (status || ''); el.textContent = status || '—'; }
+function busy(btn, on, text){ if (!btn) return; if (on) { btn.dataset.t = btn.textContent; btn.textContent = text || 'Working…'; btn.disabled = true; } else { btn.textContent = btn.dataset.t || btn.textContent; btn.disabled = false; } }
+
+function showOut(r, title){
+  const out = $('#admOut'), text = (r.output || '').replace(/\s+$/, '');
+  $('#admOutCmd').textContent = (r.host ? r.host + ' $ ' : '$ ') + (r.command || title || '');
+  $('#admOutInfo').textContent = [r.exitCode != null ? 'exit ' + r.exitCode : '', r.elapsedMs != null ? r.elapsedMs + ' ms' : '', r.truncated ? 'output cut at 5 MB' : ''].filter(Boolean).join(' · ');
+  out.innerHTML = text ? text.split('\n').map(l => {
+    const c = /\b(BIP\d{4}[EW]|AMQ\d{4}[EW]|ERROR|SEVERE|FATAL|failed|failure|Exception|denied|not found|cannot)\b/i.test(l) ? 'bad'
+      : /\b(BIP\d{4}I|AMQ\d{4}I)\b.*\b(success|successfully|running|started|completed)\b|is running|Running\)/i.test(l) ? 'good'
+      : /\b(WARN|WARNING|stopped|Ended)\b/i.test(l) ? 'warn' : '';
+    return c ? `<span class="${c}">${esc(l)}</span>` : esc(l);
+  }).join('\n') : '<span class="hint">(no output)</span>';
+  out.scrollTop = title === 'log' ? out.scrollHeight : 0;
+  Adm.hist.unshift({ r, title, at: new Date().toLocaleTimeString() }); Adm.hist = Adm.hist.slice(0, 20);
+  $('#admHist').innerHTML = '<option value="">History</option>' + Adm.hist.map((h, i) => `<option value="${i}">${esc(h.at + '  ' + (h.r.command || h.title || '').slice(0, 60))}</option>`).join('');
+}
+function showErr(e, what){ $('#admOutCmd').textContent = what || 'Error'; $('#admOutInfo').textContent = ''; $('#admOut').innerHTML = `<span class="bad">${esc(e.message)}</span>`; log('Admin: ' + (what ? what + ': ' : '') + e.message, 'e'); }
+$('#admHist').addEventListener('change', e => { const h = Adm.hist[+e.target.value]; if (h) { const keep = Adm.hist; showOut(h.r, h.title); Adm.hist = keep; Adm.hist.shift(); } e.target.value = ''; });
+$('#admOutCopy').addEventListener('click', () => copyText($('#admOut').innerText));
+
+/* ---- hosts ---- */
+async function admInit(){
+  if (DEMO) { $('#admOut').innerHTML = '<span class="warn">ESB Admin needs the Java server (run.bat). It is not available in demo mode.</span>'; return; }
+  try {
+    Adm.hosts = await adm('/hosts', null, 15000, 'GET');
+    Adm.logs = await adm('/logsources', null, 15000, 'GET');
+  } catch (e) { return showErr(e, 'Loading admin hosts'); }
+  try { const f = await adm('/features', null, 15000, 'GET');
+    const on = f.deploy !== false; $('#admTools button[data-tool=deploy]').hidden = !on;
+    if (!on && store.get('admTool') === 'deploy') showTool('queues'); } catch (e) { /* older server: keep defaults */ }
+  if (!Adm.hosts.length) { $('#admOut').innerHTML = '<span class="warn">No servers configured. Fill in the admin.host.* lines in config\\esb-support.properties and restart run.bat.</span>'; return; }
+  const envs = [...new Set(Adm.hosts.map(h => h.env))];
+  $('#admEnv').innerHTML = envs.map(e => `<option>${esc(e)}</option>`).join('');
+  const last = store.get('admHost'); const lh = Adm.hosts.find(h => h.key === last);
+  if (lh) $('#admEnv').value = lh.env;
+  fillHosts(lh && lh.key);
+  $('#admLogSrc').innerHTML = Adm.logs.map(l => `<option value="${esc(l.key)}">${esc(l.label)}${l.needs.length ? '  (needs ' + l.needs.join(', ').toLowerCase() + ')' : ''}</option>`).join('');
+}
+function fillHosts(keep){
+  const env = $('#admEnv').value;
+  $('#admHost').innerHTML = Adm.hosts.filter(h => h.env === env).map(h => `<option value="${esc(h.key)}">${esc(h.label)}</option>`).join('');
+  if (keep) $('#admHost').value = keep;
+}
+$('#admEnv').addEventListener('change', () => { fillHosts(); admReset(); });
+$('#admHost').addEventListener('change', admReset);
+$('#admDisc').addEventListener('click', async () => {
+  const host = Adm.host || $('#admHost').value; if (!host) return;
+  try { await adm('/disconnect', { host }); } catch (e) { /* already gone */ }
+  log('Admin: disconnected from ' + (Adm.hostLabel || host)); toast('Disconnected');
+  admReset(); $('#admQList').innerHTML = ''; $('#admQProps').innerHTML = ''; $('#admQPreview').innerHTML = '';
+});
+function admReset(){
+  Adm.host = ''; Adm.qmgr = ''; stChip($('#admConn'), ''); $('#admConn').textContent = 'Not connected'; $('#admDisc').disabled = true;
+  $('#admQm').innerHTML = '<option value="">Connect to list (dspmq)</option>'; stChip($('#admQmSt'), ''); Adm.qms = [];
+  ['#admNode', '#admServer', '#admApp'].forEach(s => $(s).innerHTML = ''); ['#admNodeSt', '#admServerSt', '#admAppSt'].forEach(s => stChip($(s), ''));
+  admCtx();
+}
+function admCtx(){
+  const s = sel();
+  $('#admQCtx').textContent = [s.qmgr || 'no queue manager', s.app || 'no application'].join(' · ');
+  $('#admDeployTarget').textContent = s.node && s.server ? s.node + ' / ' + s.server : '—';
+}
+
+/* ---- connect: queue managers + nodes in parallel ---- */
+$('#admLoad').addEventListener('click', async () => {
+  const b = $('#admLoad'); Adm.host = $('#admHost').value; if (!Adm.host) return toast('Select a server');
+  Adm.hostLabel = $('#admHost').selectedOptions[0].textContent; store.set('admHost', Adm.host);
+  busy(b, true, 'Connecting…'); $('#admConn').textContent = 'Connecting…';
+  log('Admin: connecting to ' + Adm.hostLabel);
+  const [q, n] = await Promise.allSettled([loadQmgrs(), loadNodes()]);
+  busy(b, false);
+  if (q.status === 'fulfilled' || n.status === 'fulfilled') { stChip($('#admConn'), 'Running'); $('#admConn').textContent = 'Connected'; $('#admDisc').disabled = false; }
+  else { stChip($('#admConn'), 'Stopped'); $('#admConn').textContent = 'Failed'; }
+});
+async function loadQmgrs(){
+  try {
+    const r = await adm('/qmgrs', { host: Adm.host });
+    if (!r.items.length) showOut(r);
+    Adm.qms = r.items;
+    $('#admQm').innerHTML = r.items.length
+      ? `<option value="">-- select queue manager (${r.items.length}) --</option>` + r.items.map(q =>
+          `<option value="${esc(q.name)}" style="color:${q.status === 'Running' ? '#1d8a4e' : '#c2352b'}">${esc(q.name)}   —   ${esc(q.status)}</option>`).join('')
+      : '<option value="">No queue managers found - see Output</option>';
+    if (r.items.length === 1) pickQmgr(r.items[0].name);
+    else if (Adm.qmgr) pickQmgr(Adm.qmgr);
+    log(`Admin: ${r.items.length} queue manager(s) in ${r.elapsedMs} ms`);
+  } catch (e) { showErr(e, 'dspmq'); throw e; }
+}
+function fillLevel(selId, stId, items, what){
+  const s = $(selId);
+  s.innerHTML = `<option value="">-- select ${what} (${items.length}) --</option>` + items.map(i =>
+    `<option value="${esc(i.name)}" style="color:${i.status === 'Running' ? '#1d8a4e' : i.status === 'Stopped' ? '#c2352b' : '#a45f00'}">${esc(i.name)}   —   ${esc(i.status || '?')}${i.extra && i.extra !== 'Application' ? '  [' + esc(i.extra) + ']' : ''}</option>`).join('');
+  stChip($(stId), '');
+}
+async function loadNodes(){
+  try {
+    const r = await adm('/nodes', { host: Adm.host }); Adm.nodes = r.items;
+    fillLevel('#admNode', '#admNodeSt', r.items, 'integration node'); $('#admServer').innerHTML = ''; $('#admApp').innerHTML = '';
+    if (!r.items.length) showOut(r);
+    log(`Admin: ${r.items.length} integration node(s) in ${r.elapsedMs} ms`);
+  } catch (e) { showErr(e, 'mqsilist'); throw e; }
+}
+// keepServer / keepApp: re-select after a refresh (e.g. after Start/Stop) instead of losing the selection
+async function loadServers(keepServer, keepApp){
+  const s = sel(); $('#admServer').innerHTML = '<option>Loading…</option>'; $('#admApp').innerHTML = '';
+  try {
+    const r = await adm('/servers', s); Adm.servers = r.items; fillLevel('#admServer', '#admServerSt', r.items, 'integration server'); if (!r.items.length) showOut(r);
+    if (keepServer && r.items.some(i => i.name === keepServer)) {
+      $('#admServer').value = keepServer; stChip($('#admServerSt'), statusOf(Adm.servers, keepServer)); admCtx();
+      await loadApps(keepApp);
+    }
+  } catch (e) { $('#admServer').innerHTML = ''; showErr(e, 'mqsilist ' + s.node); }
+}
+async function loadApps(keepApp){
+  const s = sel(); $('#admApp').innerHTML = '<option>Loading…</option>';
+  try {
+    const r = await adm('/apps', s); Adm.apps = r.items; fillLevel('#admApp', '#admAppSt', r.items, 'application'); if (!r.items.length) showOut(r);
+    if (keepApp && r.items.some(i => i.name === keepApp)) { $('#admApp').value = keepApp; stChip($('#admAppSt'), statusOf(Adm.apps, keepApp)); }
+    admCtx();
+  } catch (e) { $('#admApp').innerHTML = ''; showErr(e, 'mqsilist ' + s.node + ' -e ' + s.server); }
+}
+const statusOf = (list, name) => (list.find(i => i.name === name) || {}).status || '';
+function pickQmgr(name){
+  if (!name || !(Adm.qms || []).some(q => q.name === name)) return;
+  Adm.qmgr = name; $('#admQm').value = name;
+  stChip($('#admQmSt'), ((Adm.qms.find(q => q.name === name) || {}).status || '').split(' ')[0]); admCtx();
+}
+$('#admQm').addEventListener('change', e => {
+  Adm.qmgr = e.target.value;
+  stChip($('#admQmSt'), Adm.qmgr ? ((Adm.qms.find(q => q.name === Adm.qmgr) || {}).status || '').split(' ')[0] : ''); admCtx();
+});
+$('#admNode').addEventListener('change', e => {
+  const st = statusOf(Adm.nodes, e.target.value); stChip($('#admNodeSt'), e.target.value ? st : '');
+  pickQmgr((Adm.nodes.find(n => n.name === e.target.value) || {}).extra); // node's own queue manager
+  admCtx();
+  $('#admServer').innerHTML = ''; $('#admApp').innerHTML = ''; stChip($('#admServerSt'), ''); stChip($('#admAppSt'), '');
+  if (!e.target.value) return;
+  if (st && st !== 'Running') { $('#admServer').innerHTML = '<option value="">Node is not running - start it to see servers</option>'; return; }
+  loadServers();
+});
+$('#admServer').addEventListener('change', e => {
+  const st = statusOf(Adm.servers, e.target.value); stChip($('#admServerSt'), e.target.value ? st : ''); admCtx();
+  $('#admApp').innerHTML = ''; stChip($('#admAppSt'), '');
+  if (e.target.value) loadApps();
+});
+$('#admApp').addEventListener('change', e => { stChip($('#admAppSt'), e.target.value ? statusOf(Adm.apps, e.target.value) : ''); admCtx(); $('#admQList').innerHTML = ''; });
+
+/* ---- Details / Start / Stop at each level ---- */
+$$('#tab-admin [data-lvl]').forEach(b => b.addEventListener('click', async () => {
+  const lvl = b.dataset.lvl, op = b.dataset.op, s = sel();
+  const need = { node: ['node'], server: ['node', 'server'], app: ['node', 'server', 'app'] }[lvl];
+  const miss = need.find(k => !s[k]); if (!Adm.host) return toast('Connect to a server first');
+  if (miss) return toast('Select the ' + { node: 'integration node', server: 'integration server', app: 'application' }[miss] + ' first');
+  const name = { node: s.node, server: s.node + ' / ' + s.server, app: s.node + ' / ' + s.server + ' / ' + s.app }[lvl];
+  if (op !== 'detail' && !confirm(`${op.toUpperCase()} ${lvl === 'app' ? 'application' : 'integration ' + lvl}\n\n${name}\n\non ${Adm.hostLabel}?`)) return;
+  busy(b, true, op === 'detail' ? '…' : op === 'start' ? 'Starting…' : 'Stopping…');
+  try {
+    const r = await adm(op === 'detail' ? '/detail' : '/action', { ...s, level: lvl, op }, op === 'detail' ? 150000 : 960000);
+    showOut(r);
+    if (op !== 'detail') { // refresh statuses at that level
+      if (lvl === 'node') {
+        await loadNodes(); $('#admNode').value = s.node; const st = statusOf(Adm.nodes, s.node); stChip($('#admNodeSt'), st);
+        if (st === 'Running') await loadServers(s.server, s.app);
+        else $('#admServer').innerHTML = '<option value="">Node is not running - start it to see servers</option>';
+      }
+      if (lvl === 'server') await loadServers(s.server, s.app);
+      if (lvl === 'app') await loadApps(s.app);
+    }
+  } catch (e) { showErr(e, op + ' ' + name); }
+  finally { busy(b, false); }
+}));
+
+/* ---- Queues ---- */
+function fillQList(map){
+  const names = Object.keys(map).sort();
+  $('#admQList').innerHTML = names.map(n => `<option value="${esc(n)}">${esc(n)}      ← ${esc(map[n].join(' · '))}</option>`).join('');
+  return names.length;
+}
+$('#admFindQ').addEventListener('click', async () => { showTool('queues');
+  const s = sel(), b = $('#admFindQ'); if (!s.app) return toast('Select an application first');
+  busy(b, true, 'Searching…');
+  // both searches at the same time: queue names inside the flow files, and queues on the QM containing the app name
+  const [f, q] = await Promise.allSettled([adm('/flowqueues', s), s.qmgr ? adm('/qmqueues', s) : Promise.reject(new Error('no queue manager selected'))]);
+  const map = {};
+  if (f.status === 'fulfilled') f.value.items.forEach(i => (map[i.name] = map[i.name] || []).push(...i.files));
+  if (q.status === 'fulfilled') q.value.items.forEach(i => (map[i.name] = map[i.name] || []).push('on ' + s.qmgr + ' (' + i.type + ')'));
+  const n = fillQList(map);
+  Adm.flowFound = { app: s.app, map };
+  const parts = [f.status === 'fulfilled' ? f.value.items.length + ' from flow files' : 'flow files: ' + f.reason.message,
+                 q.status === 'fulfilled' ? q.value.items.length + ' on ' + s.qmgr + ' matching ' + q.value.pattern : 'queue manager: ' + q.reason.message];
+  showOut({ command: 'Find queues for ' + s.app, host: Adm.hostLabel, output: parts.join('\n') + '\n\n' + (f.status === 'fulfilled' ? f.value.output : '') });
+  toast(n + ' queue(s) found'); log('Admin: ' + parts.join(' · '));
+  busy(b, false);
+});
+$('#admQList').addEventListener('change', e => { $('#admQName').value = e.target.value; });
+$('#admQList').addEventListener('dblclick', () => $('#admQDetail').click());
+$('#admQName').addEventListener('keydown', e => { if (e.key === 'Enter') $('#admQDetail').click(); });
+$('#admQDetail').addEventListener('click', async () => {
+  const q = $('#admQName').value.trim() || $('#admQList').value, b = $('#admQDetail');
+  if (!Adm.qmgr) return toast('Select a queue manager first'); if (!q) return toast('Select or type a queue name');
+  if (q.includes('*')) { // pattern: list matching queues on the queue manager
+    busy(b, true, 'Searching…');
+    try { const r = await adm('/qmqueues', { host: Adm.host, qmgr: Adm.qmgr, pattern: q }); showOut(r);
+      const map = {}; r.items.forEach(i => map[i.name] = ['on ' + Adm.qmgr + ' (' + i.type + ')']); toast(fillQList(map) + ' queue(s) match'); }
+    catch (e) { showErr(e, 'Queue search'); } finally { busy(b, false); }
+    return;
+  }
+  busy(b, true, 'Loading…');
+  try {
+    const r = await adm('/queue', { host: Adm.host, qmgr: Adm.qmgr, queue: q });
+    showOut(r);
+    const p = r.properties || {}, keyF = ['QUEUE', 'TYPE', 'CURDEPTH', 'MAXDEPTH', 'IPPROCS', 'OPPROCS', 'GET', 'PUT', 'DESCR', 'BOQNAME', 'BOTHRESH', 'TARGET', 'RNAME', 'RQMNAME', 'XMITQ', 'LGETDATE', 'LGETTIME', 'LPUTDATE', 'LPUTTIME', 'UNCOM'];
+    const keys = keyF.filter(k => k in p).concat(Object.keys(p).filter(k => !keyF.includes(k)));
+    $('#admQProps').innerHTML = r.exists
+      ? `<div class="props">${keys.map(k => `<div class="${keyF.includes(k) ? 'key' : ''}"><b>${esc(k)}</b> ${esc(p[k])}</div>`).join('')}</div>`
+      : `<p class="err">Queue ${esc(q)} was not found on ${esc(Adm.qmgr)}.</p>`;
+  } catch (e) { showErr(e, 'Queue details'); } finally { busy(b, false); }
+});
+// Step 1: confirm (and edit) the queue names. Step 2: show the script. Step 3: create.
+function proposeNames(app, serverDefault){
+  const f = Adm.flowFound && Adm.flowFound.app === app ? Adm.flowFound.map : null;
+  if (f) { // a .REQ queue used by the application's main message flow -> exact name + its .RES pair
+    const req = Object.keys(f).find(q => /\.REQ$/i.test(q) && f[q].some(src => /\.(msgflow|cmf)$/i.test(src)));
+    if (req) return { names: [req, req.replace(/\.REQ$/i, '.RES')], from: 'message flow' };
+  }
+  return { names: serverDefault, from: 'application name (config admin.queue.names)' };
+}
+$('#admQCreate').addEventListener('click', async () => {
+  const s = sel(), b = $('#admQCreate');
+  if (!Adm.qmgr) return toast('Select a queue manager first'); if (!s.app) return toast('Select an application first');
+  busy(b, true, 'Preparing…');
+  try {
+    if (!(Adm.flowFound && Adm.flowFound.app === s.app)) { // read the app's main flow once, to propose its real queue names
+      try { const f = await adm('/flowqueues', s); const map = {}; f.items.forEach(i => map[i.name] = i.files); Adm.flowFound = { app: s.app, map }; }
+      catch (e) { /* no flow found - fall back to the name built from the application */ }
+    }
+    const def = await adm('/queues/preview', s);
+    const p = proposeNames(s.app, def.queues.map(q => q.name));
+    const box = $('#admQPreview');
+    box.innerHTML = `<div class="preview">
+      <b>Step 1 - confirm the queue names to create on ${esc(Adm.qmgr)}</b>
+      <p class="hint" style="margin:4px 0 8px">Proposed from the ${esc(p.from)}. Edit if needed.</p>
+      ${p.names.map(n => `<input type="text" class="qn" value="${esc(n)}" style="font-family:var(--mono);margin-bottom:6px">`).join('')}
+      <div class="row" style="margin-top:6px"><button class="btn green sm" id="admQConfirm">Confirm names</button><button class="btn ghost sm" id="admQCancel">Cancel</button></div></div>`;
+    $('#admQCancel').onclick = () => box.innerHTML = '';
+    $('#admQConfirm').onclick = async () => {
+      const names = $$('#admQPreview .qn').map(i => i.value.trim().toUpperCase()).filter(Boolean);
+      if (!names.length) return toast('Enter at least one queue name');
+      const bad = names.find(n => !/^[A-Z0-9._\/%]{1,48}$/.test(n));
+      if (bad) return toast('Not a valid MQ queue name (max 48 chars): ' + bad);
+      const c = $('#admQConfirm'); busy(c, true, 'Checking…');
+      try {
+        const r = await adm('/queues/preview', { ...s, queues: names });
+        const anyExists = r.queues.some(q => q.exists);
+        box.innerHTML = `<div class="preview">
+          <b>Step 2 - create on ${esc(Adm.qmgr)} (${esc(Adm.hostLabel)})</b>
+          <ul>${r.queues.map(q => `<li><code>${esc(q.name)}</code> ${q.exists ? '<span class="st Starting">already exists</span>' : '<span class="st Running">new</span>'}</li>`).join('')}</ul>
+          <div class="sec">Script that will run</div><pre>${esc(r.script)}</pre>
+          ${anyExists ? '<label style="margin-top:8px;color:var(--bad)"><input type="checkbox" id="admQReplace"> Also REPLACE the existing queue(s) - this resets their attributes</label>' : ''}
+          <div class="row" style="margin-top:8px"><button class="btn green sm" id="admQGo">Create queues</button><button class="btn ghost sm" id="admQBack">Back</button><button class="btn ghost sm" id="admQCancel2">Cancel</button></div></div>`;
+        $('#admQCancel2').onclick = () => box.innerHTML = '';
+        $('#admQBack').onclick = () => $('#admQCreate').click();
+        $('#admQGo').onclick = async () => {
+          const replace = !!($('#admQReplace') && $('#admQReplace').checked);
+          if (!confirm(`Create ${names.length} queue(s) on ${Adm.qmgr}?\n\n${names.join('\n')}${replace ? '\n\nExisting queues will be REPLACED.' : ''}`)) return;
+          const g = $('#admQGo'); busy(g, true, 'Creating…');
+          try { const res = await adm('/queues/create', { ...s, queues: names, replaceExisting: replace }); showOut(res); box.innerHTML = ''; toast('Done - check Output'); }
+          catch (e) { showErr(e, 'Create queues'); busy(g, false); }
+        };
+      } catch (e) { showErr(e, 'Create queues'); busy(c, false); }
+    };
+  } catch (e) { showErr(e, 'Create queues'); } finally { busy(b, false); }
+});
+
+/* ---- Deploy ---- */
+$('#admDeploy').addEventListener('click', async () => {
+  const s = sel(), f = $('#admBar').files[0], b = $('#admDeploy'), info = $('#admDeployInfo');
+  if (!s.node || !s.server) return toast('Select the integration node and server first');
+  if (!f) return toast('Choose a .bar file'); if (!/\.bar$/i.test(f.name)) return toast('Only .bar files');
+  if (!confirm(`DEPLOY\n\n${f.name}  (${(f.size / 1024).toFixed(0)} KB)\n\nto ${s.node} / ${s.server}\non ${Adm.hostLabel}?`)) return;
+  busy(b, true, 'Uploading…'); info.textContent = '';
+  try {
+    const ctrl = new AbortController(); setTimeout(() => ctrl.abort(), 600000);
+    const res = await fetch(`/api/admin/upload?host=${encodeURIComponent(Adm.host)}&name=${encodeURIComponent(f.name)}`, { method: 'POST', body: f, signal: ctrl.signal });
+    const up = await res.json(); if (!res.ok || up.error) throw new Error(up.error || 'Upload failed');
+    info.textContent = 'Uploaded to ' + up.file + ' - deploying…'; b.textContent = 'Deploying…';
+    const r = await adm('/deploy', { ...s, file: up.file }, 960000);
+    showOut(r); info.textContent = r.exitCode === 0 ? 'Deploy finished (exit 0)' : 'Deploy ended with exit ' + r.exitCode + ' - see Output';
+    loadApps(s.app);
+  } catch (e) { showErr(e, 'Deploy'); info.textContent = ''; } finally { busy(b, false); }
+});
+
+/* ---- Logs ---- */
+$('#admLogGo').addEventListener('click', async () => {
+  const src = Adm.logs.find(l => l.key === $('#admLogSrc').value), s = sel(), b = $('#admLogGo');
+  if (!Adm.host) return toast('Connect to a server first'); if (!src) return;
+  const missing = src.needs.filter(n => !({ QMGR: s.qmgr, NODE: s.node, SERVER: s.server })[n]);
+  if (missing.length) return toast('Select ' + missing.join(', ').toLowerCase() + ' first');
+  busy(b, true, 'Reading…');
+  try { const r = await adm('/logs', { ...s, source: src.key, lines: +$('#admLogLines').value || 300, filter: $('#admLogFilter').value }); showOut(r, 'log'); }
+  catch (e) { showErr(e, 'Log'); } finally { busy(b, false); }
+});
+$('#admLogFilter').addEventListener('keydown', e => { if (e.key === 'Enter') $('#admLogGo').click(); });
+
+/* ---- Free command ---- */
+$('#admRun').addEventListener('click', async () => {
+  const cmd = $('#admCmd').value.trim(), b = $('#admRun');
+  if (!Adm.host) return toast('Connect to a server first'); if (!cmd) return toast('Enter a command');
+  busy(b, true, 'Running…');
+  try {
+    let r = await adm('/exec', { host: Adm.host, command: cmd });
+    if (r.needConfirm) {
+      if (!confirm(`This command can change things on ${Adm.hostLabel}:\n\n${cmd}\n\nRun it?`)) return;
+      r = await adm('/exec', { host: Adm.host, command: cmd, confirmed: true });
+    }
+    showOut(r);
+  } catch (e) { showErr(e, cmd); } finally { busy(b, false); }
+});
+$('#admCmd').addEventListener('keydown', e => { if (e.ctrlKey && e.key === 'Enter') $('#admRun').click(); });
+
+/* ---------------- tools (Queues / Deploy / Logs / Command) ---------------- */
+function showTool(t){
+  $$('#admTools button').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
+  $$('#tab-admin .tool').forEach(p => p.hidden = p.dataset.tool !== t);
+  store.set('admTool', t);
+}
+$$('#admTools button').forEach(b => b.addEventListener('click', () => showTool(b.dataset.tool)));
+showTool(store.get('admTool', 'queues'));
+$$('#admTools button').forEach(b => b.addEventListener('click', () => showTool(b.dataset.tool)));
+showTool(store.get('admTool', 'queues'));
+
+/* ---------------- idle auto-disconnect: notice when the server closed the SSH session ---------------- */
+async function pollStatus(){
+  try {
+    const st = await adm('/status', null, 15000, 'GET');
+    setPill(true);
+    if (Adm.host && $('#admConn').textContent === 'Connected' && st.ssh && st.ssh[Adm.host] === false) {
+      const label = Adm.hostLabel; admReset();
+      $('#admConn').textContent = 'Disconnected (idle)';
+      toast(label + ' disconnected after ' + st.sshIdleMinutes + ' min without use');
+    }
+  } catch (e) { setPill(false); }
+}
+function setPill(ok){ const p = $('#modePill'); p.textContent = ok ? 'Connected' : 'Server not reachable'; p.classList.toggle('demo', !ok); }
+setInterval(pollStatus, 60000);
+
+/* ---------------- start ---------------- */
+admInit().then(pollStatus);
+})();
+</script>
+</body>
+</html>
