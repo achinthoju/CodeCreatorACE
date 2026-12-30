@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Import from DB</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --text: #1c2330; --muted: #657084; --line: #e2e5eb;
+    --accent: #2f5bea; --accent-text: #ffffff; --soft: #eef1f6;
+    --green: #17994a; --yellow: #d99a00; --red: #d83a3a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171c; --card: #1d2128; --text: #e8ebf0; --muted: #98a1b0; --line: #2d333d;
+      --accent: #6d8cff; --accent-text: #0e1220; --soft: #252a33;
+      --green: #3ccf74; --yellow: #f0b429; --red: #ff6b6b;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 14px/1.45 system-ui, "Segoe UI", Arial, sans-serif; background: var(--bg); color: var(--text); }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 14px 20px; background: var(--card); border-bottom: 1px solid var(--line); }
+  h1 { font-size: 18px; margin: 0 12px 0 0; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  label.field { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+  select, button, input[type=text], input[type=search] { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+  button.small { padding: 2px 10px; font-size: 12px; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  #status { color: var(--muted); margin-left: auto; }
+  #status.error { color: var(--red); }
+  main { padding: 16px 20px 40px; max-width: 1180px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; }
+  .muted { color: var(--muted); }
+  .note { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  .err { color: var(--red); }
+  .ok { color: var(--green); }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 8px; }
+  .banner { padding: 8px 12px; border-radius: 6px; margin-bottom: 10px; background: color-mix(in srgb, var(--yellow) 18%, transparent); }
+  .banner.bad { background: color-mix(in srgb, var(--red) 15%, transparent); }
+  .banner.good { background: color-mix(in srgb, var(--green) 15%, transparent); }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+  thead th { background: var(--soft); position: sticky; top: 0; }
+  .wrap { max-height: 56vh; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
+  .mono, code { font-family: ui-monospace, Consolas, "Courier New", monospace; }
+  td.rrn { font-size: 12px; }
+  details { margin-top: 8px; }
+  summary { cursor: pointer; color: var(--muted); }
+  dialog { width: min(900px, 94vw); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; background: var(--card); color: var(--text); }
+  dialog::backdrop { background: rgba(0,0,0,.45); }
+  pre { margin: 8px 0 0; padding: 10px 12px; background: var(--soft); border-radius: 6px; overflow: auto; max-height: 52vh; white-space: pre-wrap; word-break: break-word; font: 12.5px/1.45 ui-monospace, Consolas, "Courier New", monospace; }
+  .dfoot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Import from DB</h1>
+  <label class="field">Environment <select id="env"></select></label>
+  <label class="field">Successful in the last
+    <select id="months">
+      <option value="1">1 month</option>
+      <option value="3">3 months</option>
+      <option value="6">6 months</option>
+      <option value="12">12 months</option>
+    </select>
+  </label>
+  <button id="scan" type="button" class="primary">Scan database</button>
+  <button id="stopScan" type="button" hidden>Stop scan</button>
+  <span id="status">Ready</span>
+</header>
+
+<main>
+  <div id="cfg" class="banner bad" hidden></div>
+
+  <div class="card" id="intro">
+    <h2>What this page does</h2>
+    <div class="muted">It reads the audit table for services whose status code is a success in the chosen period, and shows the ones that are not in your Postman collection. Choose a group for each, and the request is added to the collection with the URL, headers and body of that group. Services that are already in the collection are never touched.</div>
+    <div class="note" id="conn"></div>
+  </div>
+
+  <div class="card" id="result" hidden>
+    <h2 id="title">Not in the collection</h2>
+    <div class="row">
+      <input type="search" id="search" placeholder="Search services…" autocomplete="off">
+      <button type="button" id="detect" class="small" title="Reads the request message of the selected services and tells if it is REST (JSON), SOAP or XML">Find Type</button>
+      <button type="button" id="stopDetect" class="small" hidden>Stop</button>
+      <label class="muted">Show <select id="typeFilter">
+        <option value="">all types</option><option value="REST">REST</option><option value="SOAP">SOAP</option>
+        <option value="XML">XML</option><option value="NO MESSAGE">no message</option><option value="UNKNOWN">unknown</option>
+      </select></label>
+      <label><input type="checkbox" id="all"> Select all shown</label>
+      <span id="count" class="muted">0 selected</span>
+      <span class="muted">Group for the selected:</span>
+      <select id="bulk"></select>
+      <button type="button" id="apply" class="small">Apply</button>
+      <button type="button" id="addBtn" class="primary">Add selected to the collection</button>
+    </div>
+    <div class="wrap">
+      <table>
+        <thead><tr><th></th><th>Service</th><th>Type</th><th>Last success</th><th>RRN</th><th>Group</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div id="none" class="muted" hidden style="padding:12px">Every service found is already in the collection.</div>
+    <details id="haveBox"><summary id="haveSum"></summary><div id="have" class="mono" style="font-size:12px; padding-top:6px"></div></details>
+  </div>
+
+  <div class="card" id="out" hidden>
+    <h2>Result</h2>
+    <div id="outList"></div>
+    <div class="note">The collection file was saved (a backup copy is in the output\backups folder). Click "Reload services" on the main page before you run anything there.</div>
+  </div>
+</main>
+
+<dialog id="pv">
+  <h2 id="pvTitle">Preview</h2>
+  <div class="muted">Nothing is written by a preview.</div>
+  <div class="mono" id="pvUrl" style="margin-top:8px; word-break:break-all"></div>
+  <div id="pvNotes" class="note"></div>
+  <pre id="pvBody"></pre>
+  <div class="dfoot"><button type="button" id="pvClose" class="primary">Close</button></div>
+</dialog>
+
+<script>
+  const $ = (s) => document.querySelector(s);
+  let found = [];        // services not in the collection: { name, rrn, time, group, checked }
+  let have = [];         // names already in the collection
+  let groups = [];
+
+  function setStatus(t, bad) {
+    const e = $('#status');
+    e.textContent = t;
+    e.className = bad ? 'error' : '';
+  }
+
+  async function api(path, body) {
+    const res = await fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body || {})
+    });
+    let data = {};
+    try { data = await res.json(); } catch (e) { /* not JSON */ }
+    if (res.status === 404) throw new Error('This page is newer than the running program (' + path + ' was not found). Compile all the .java files again and restart the program.');
+    if (!res.ok || data.error) throw new Error(data.error || ('Request failed (' + res.status + ')'));
+    return data;
+  }
+
+  function fillGroups(sel, withBlank) {
+    const keep = sel.value;
+    sel.textContent = '';
+    if (withBlank) sel.add(new Option('(choose a group)', ''));
+    groups.forEach((g) => sel.add(new Option(g, g)));
+    if (keep && groups.includes(keep)) sel.value = keep;
+  }
+
+  async function init() {
+    try {
+      const d = await api('/api/import/info');
+      const env = $('#env');
+      d.environments.forEach((e) => env.add(new Option(e, e)));
+      const want = new URLSearchParams(location.search).get('env');
+      if (want && d.environments.includes(want)) env.value = want;
+      $('#months').value = String(d.months);
+      if (![...$('#months').options].some((o) => o.value === String(d.months))) {
+        $('#months').add(new Option(d.months + ' months', String(d.months)), 0);
+        $('#months').value = String(d.months);
+      }
+      groups = d.groups;
+      if (d.missing.length) {
+        const b = $('#cfg');
+        b.hidden = false;
+        b.textContent = 'Set these in config.properties first, then restart the program: ' + d.missing.join(', ');
+        $('#scan').disabled = true;
+      }
+    } catch (err) {
+      setStatus(err.message, true);
+    }
+  }
+
+  $('#scan').addEventListener('click', async () => {
+    $('#scan').disabled = true;
+    $('#stopScan').hidden = false;
+    $('#out').hidden = true;
+    setStatus('Reading the audit table… this can take a while for a long period');
+    try {
+      const d = await api('/api/import/scan', { env: $('#env').value, months: Number($('#months').value) });
+      groups = d.groups;
+      found = d.services.filter((s) => !s.inCollection).map((s) => ({ name: s.name, rrn: s.rrn, time: s.time, group: '', checked: false, type: '' }));
+      have = d.services.filter((s) => s.inCollection).map((s) => s.name);
+      $('#conn').textContent = 'Database: ' + d.connection + ' | successful services of the last ' + d.months + ' month(s): ' + d.services.length;
+      fillGroups($('#bulk'), true);
+      render();
+      $('#result').hidden = false;
+      setStatus(found.length + ' not in the collection, ' + have.length + ' already there');
+    } catch (err) {
+      setStatus(err.message, true);
+    } finally {
+      $('#scan').disabled = false;
+      $('#stopScan').hidden = true;
+    }
+  });
+
+  $('#stopScan').addEventListener('click', async () => {
+    $('#stopScan').disabled = true;
+    setStatus('Stopping the scan…');
+    try { await api('/api/import/stop', {}); } catch (err) { setStatus(err.message, true); }
+    $('#stopScan').disabled = false;
+  });
+
+  function render() {
+    const q = $('#search').value.trim().toLowerCase();
+    const tb = $('#rows');
+    tb.textContent = '';
+    let shown = 0;
+    found.forEach((s, i) => {
+      if (!visible(s, q)) return;
+      shown++;
+      const tr = document.createElement('tr');
+      const c0 = document.createElement('td');
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = s.checked;
+      cb.addEventListener('change', () => { s.checked = cb.checked; count(); });
+      c0.appendChild(cb);
+      const c1 = document.createElement('td');
+      c1.textContent = s.name;
+      const ct = document.createElement('td');
+      ct.textContent = s.type || '-';
+      if (s.type === 'REST') ct.style.color = 'var(--green)';
+      else if (s.type === 'SOAP' || s.type === 'XML') ct.style.color = 'var(--yellow)';
+      else if (s.type) ct.style.color = 'var(--red)';
+      ct.style.fontWeight = '600';
+      const c2 = document.createElement('td');
+      c2.textContent = s.time;
+      const c3 = document.createElement('td');
+      c3.className = 'mono rrn';
+      c3.textContent = s.rrn;
+      const c4 = document.createElement('td');
+      const sel = document.createElement('select');
+      fillGroups(sel, true);
+      sel.value = s.group;
+      sel.addEventListener('change', () => { s.group = sel.value; });
+      c4.appendChild(sel);
+      const c5 = document.createElement('td');
+      const pv = document.createElement('button');
+      pv.type = 'button';
+      pv.className = 'small';
+      pv.textContent = 'Preview';
+      pv.addEventListener('click', () => preview(s, pv));
+      c5.appendChild(pv);
+      tr.append(c0, c1, ct, c2, c3, c4, c5);
+      tb.appendChild(tr);
+    });
+    $('#none').hidden = found.length > 0;
+    $('#haveSum').textContent = 'Already in the collection (' + have.length + '), not touched';
+    $('#have').textContent = have.join(', ');
+    $('#haveBox').hidden = have.length === 0;
+    count();
+  }
+
+  function count() {
+    const n = found.filter((s) => s.checked).length;
+    $('#count').textContent = n + ' selected';
+    $('#addBtn').disabled = n === 0;
+  }
+
+  // search text and type filter
+  function visible(s, q) {
+    const t = $('#typeFilter').value;
+    return (!q || s.name.toLowerCase().includes(q)) && (!t || s.type === t);
+  }
+
+  $('#search').addEventListener('input', render);
+  $('#typeFilter').addEventListener('change', render);
+  $('#all').addEventListener('change', (e) => {
+    const q = $('#search').value.trim().toLowerCase();
+    found.forEach((s) => { if (visible(s, q)) s.checked = e.target.checked; });
+    render();
+  });
+
+  // Find Type: reads the request message of the selected services, 5 at a time
+  let stopDetect = false;
+  $('#stopDetect').addEventListener('click', () => { stopDetect = true; });
+  $('#detect').addEventListener('click', async () => {
+    const chosen = found.filter((s) => s.checked);
+    if (!chosen.length) { setStatus('Select the services first. The type is detected only for the selected services.', true); return; }
+    const todo = chosen.filter((s) => !s.type || s.type === 'ERROR');
+    if (!todo.length) { setStatus('Every selected service already has a type.'); return; }
+    stopDetect = false;
+    $('#detect').disabled = true;
+    $('#stopDetect').hidden = false;
+    let done = 0;
+    let lastErr = '';
+    try {
+      for (let i = 0; i < todo.length && !stopDetect; i += 5) {
+        const part = todo.slice(i, i + 5);
+        setStatus('Checking the request messages: ' + done + ' of ' + todo.length);
+        setStatus('Checking: ' + part.map((s) => s.name).join(', ') + ' (' + done + ' of ' + todo.length + ' done)');
+        try {
+          const d = await api('/api/import/types', { env: $('#env').value, items: part.map((s) => ({ service: s.name, rrn: s.rrn })) });
+          d.results.forEach((r, k) => { part[k].type = r.type; });
+        } catch (e5) {
+          // one failed group of 5 does not stop the rest
+          part.forEach((s) => { s.type = 'ERROR'; });
+          lastErr = e5.message;
+        }
+        done += part.length;
+        render();
+      }
+      setStatus((stopDetect ? 'Stopped after ' + done + ' of ' + todo.length : 'Finished ' + done + ' services') + (lastErr ? '. Some failed (marked ERROR): ' + lastErr : ''), !!lastErr);
+    } catch (err) {
+      setStatus(err.message, true);
+    } finally {
+      $('#detect').disabled = false;
+      $('#stopDetect').hidden = true;
+    }
+  });
+  $('#apply').addEventListener('click', () => {
+    const g = $('#bulk').value;
+    if (!g) { setStatus('Choose a group first.', true); return; }
+    found.forEach((s) => { if (s.checked) s.group = g; });
+    render();
+    setStatus('Group ' + g + ' set for the selected services');
+  });
+
+  // indents XML by its tags (nothing is rejected, so a SOAP message or a broken one still shows)
+  function indentXml(t) {
+    const re = /<!\[CDATA\[[\s\S]*?\]\]>|<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<![^>]*>|<\/[^>]*>|<[^>]*>|[^<]+/g;
+    const toks = [];
+    let m;
+    while ((m = re.exec(t)) !== null) {
+      if (m[0][0] !== '<' && !m[0].trim()) continue;
+      toks.push(m[0][0] === '<' ? m[0] : m[0].trim());
+    }
+    const out = [];
+    let depth = 0;
+    for (let i = 0; i < toks.length; i++) {
+      const tok = toks[i];
+      if (tok.startsWith('</')) {
+        depth = Math.max(0, depth - 1);
+        out.push('  '.repeat(depth) + tok);
+      } else if (tok[0] === '<') {
+        const open = !tok.endsWith('/>') && !tok.startsWith('<!') && !tok.startsWith('<?');
+        // <a>text</a> stays on one line
+        if (open && i + 2 < toks.length && toks[i + 1][0] !== '<' && toks[i + 2].startsWith('</')) {
+          out.push('  '.repeat(depth) + tok + toks[i + 1] + toks[i + 2]);
+          i += 2;
+        } else if (open && i + 1 < toks.length && toks[i + 1].startsWith('</')) {
+          out.push('  '.repeat(depth) + tok + toks[i + 1]);
+          i += 1;
+        } else {
+          out.push('  '.repeat(depth) + tok);
+          if (open) depth++;
+        }
+      } else {
+        out.push('  '.repeat(depth) + tok);
+      }
+    }
+    return out.join('\n');
+  }
+
+  function shownBody(d) {
+    const b = (d.body || '').trim();
+    try {
+      if (b[0] === '{' || b[0] === '[') return JSON.stringify(JSON.parse(b), null, 2);
+      if (b.indexOf('<') >= 0) return indentXml(b);
+      return b;
+    } catch (e) {
+      return b;
+    }
+  }
+
+  // The preview popup also shows errors, for example when no group is chosen
+  function showPreviewError(s, text) {
+    $('#pvTitle').textContent = 'Preview: ' + s.name;
+    $('#pvUrl').textContent = '';
+    $('#pvNotes').textContent = text;
+    $('#pvNotes').style.color = 'var(--red)';
+    $('#pvBody').textContent = '';
+    $('#pv').showModal();
+  }
+
+  async function preview(s, btn) {
+    if (!s.group) {
+      showPreviewError(s, 'Group name is not defined. Choose a group for ' + s.name + ', then click Preview.');
+      return;
+    }
+    btn.disabled = true;
+    setStatus('Reading the request message of ' + s.name + '…');
+    try {
+      const d = await api('/api/import/preview', { env: $('#env').value, service: s.name, rrn: s.rrn, group: s.group });
+      if (!s.type && d.type) { s.type = d.type; }
+      $('#pvTitle').textContent = 'Preview: ' + s.name + ' in ' + s.group + ' (' + (d.type || '') + ')';
+      $('#pvUrl').textContent = d.url ? d.method + ' ' + d.url : '';
+      $('#pvNotes').textContent = (d.notes || []).join(' ');
+      $('#pvNotes').style.color = '';
+      $('#pvBody').textContent = shownBody(d);
+      $('#pv').showModal();
+      setStatus('Ready');
+      render();
+    } catch (err) {
+      showPreviewError(s, err.message);
+      setStatus('Ready');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+  $('#pvClose').addEventListener('click', () => $('#pv').close());
+
+  $('#addBtn').addEventListener('click', async () => {
+    const pick = found.filter((s) => s.checked);
+    const noGroup = pick.filter((s) => !s.group);
+    if (noGroup.length) {
+      setStatus('Choose a group for: ' + noGroup.slice(0, 5).map((s) => s.name).join(', ') + (noGroup.length > 5 ? ' …' : ''), true);
+      return;
+    }
+    if (!confirm('Add ' + pick.length + ' service(s) to the collection file?')) return;
+    $('#addBtn').disabled = true;
+    setStatus('Adding ' + pick.length + ' service(s)…');
+    try {
+      const d = await api('/api/import/add', {
+        env: $('#env').value,
+        items: pick.map((s) => ({ service: s.name, rrn: s.rrn, group: s.group }))
+      });
+      const list = $('#outList');
+      list.textContent = '';
+      const okNames = new Set();
+      d.results.forEach((r) => {
+        const row = document.createElement('div');
+        row.className = r.ok ? 'ok' : 'err';
+        row.textContent = (r.ok ? '✔ ' : '✖ ') + r.service + ': ' + r.message;
+        list.appendChild(row);
+        if (r.ok) okNames.add(r.service);
+      });
+      found.filter((s) => okNames.has(s.name)).forEach((s) => have.push(s.name));
+      found = found.filter((s) => !okNames.has(s.name));
+      $('#out').hidden = false;
+      render();
+      setStatus(d.added + ' added, ' + (d.results.length - d.added) + ' not added', d.added !== d.results.length);
+    } catch (err) {
+      setStatus(err.message, true);
+    } finally {
+      count();
+    }
+  });
+
+  init();
+</script>
+</body>
+</html>
